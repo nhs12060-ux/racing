@@ -299,7 +299,7 @@ export const LAYOUTS = {
             { kind: 'cut', w: 10, verts: [[300, 200, 0], [262, 200, 24], [262, 106, 24], [300, 106, 0]] },
             { kind: 'upper', lift: 10, hold: 0.7, verts: [[40, 0, 0], [-90, 0, 40], [-300, 200, 60], [-300, 270, 0]] }
         ],
-        smallRamps: [{ at: [109, 0], len: 14, wid: 3.4, h: 6, aim: [40, 0], branch: 2 }],
+        smallRamps: [{ at: [88, 0], len: 22, wid: 3.4, h: 7, aim: [40, 0], branch: 2, pad: false }],
         pads: [[-200, 330], [380, 330], [440, 260], [200, 200], [250, 0], [-200, 0], [-380, 60]],
         pillars: [{ x: 177, z: 330, r: 24, h: 46, kind: 'rock' }]
     },
