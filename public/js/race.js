@@ -204,6 +204,23 @@ export class Race {
         respawn(k, (e, v) => this.event(e, v));
     }
 
+    /* R 키: 지금 있는 곳에서 코스 기준으로 조금 뒤로 옮겨, 원래 가야 할 방향을 보고 다시 출발한다 */
+    turnBack() {
+        if (this.state !== 'racing' || this.paused) return;
+        const k = this.kart, W = this.world, from = !k.q || k.q.off || k.air ? k.safe : k;      // 떨어지는 중이면 마지막으로 달리던 곳 기준
+        const q = W.query(from.x, from.z, from.y), main = W.roads[0], n = main.n;
+        let R = q.R, i = q.i - 3;
+        if (R !== main && i < 0) { i += R.a; R = main; }                                          // 갈림길 입구면 본도로로
+        const at = () => R.frames[R === main ? (i + n * 2) % n : Math.max(0, i)];
+        for (let j = 0; j < 8 && W.query(at().x, at().z, at().y).y - at().y > 0.6; j++) i--;     // 점프대 위는 피한다
+        const f = at();
+        k.safe = { x: f.x, y: f.y + 0.06, z: f.z, angle: Math.atan2(f.tx, f.tz) };
+        this.stuckT = this.wrong = this.lostT = 0;
+        $('wrong').classList.add('hide');
+        respawn(k, (e, v) => this.event(e, v));
+        this.toast('원래 방향으로 다시 출발!');
+    }
+
     /* 진행도·역주행·랩 */
     progress(dt, bx, bz) {
         const k = this.kart, F = this.world.frames, n = F.length, q = k.q;

@@ -258,6 +258,10 @@ fieldset { border: 0; padding: 0; min-width: 0; } fieldset:disabled { opacity: .
 .seg button { word-break: keep-all; }
 @media (max-width: 480px) { .maps { grid-template-columns: 1fr 1fr; gap: .6rem; } .mapc p { display: none; } }
 
+/* 역주행 안내: PC 는 R 키, 휴대폰은 안내를 직접 누른다 */
+.wrong { pointer-events: auto; } .wrong small { display: block; font-size: 1rem; font-weight: 700; margin-top: .2rem; } .on-touch, .wrong .on-touch { display: none; }
+@media (pointer: coarse) { .wrong .on-pc { display: none; } .wrong .on-touch { display: block; } }
+
 /* 달리는 동안 커서를 숨긴다 (창이 뜨면 다시 보임) */
 @media (pointer: fine) { body.racing, body.racing #view { cursor: none; } body.racing .panel { cursor: default; } }
 
