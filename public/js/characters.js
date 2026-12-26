@@ -1,14 +1,17 @@
-// 캐릭터 3명: 스피드 · 루미 · 제로. 머리(반지름 0.5)가 큰 SD 비율, 앞쪽은 +z
+// 캐릭터 5명: 스피드 · 루미 · 제로 + 카이 · 미유(characters-extra.js). 머리(반지름 0.5)가 큰 SD 비율, 앞쪽은 +z
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { drawExtraFace, extraParts } from './characters-extra.js';
 
 /* bonus: 차 능력치에 곱하는 작은 보정 */
 export const CHARS = {
     1: { name: '스피드', role: '밸런스', trait: '안정적인 성능', effect: '최고속도·접지력 +1%, 가속 +2%', tone: '블루', color: 0x1c4fe0, bonus: { top: 1.01, acc: 1.02, grip: 1.01 } },
     2: { name: '루미', role: '스피드', trait: '빠른 가속', effect: '가속 +6%, 부스터 가속 +4%', tone: '핑크', color: 0xf0569c, bonus: { acc: 1.06, boostAcc: 1.04 } },
-    3: { name: '제로', role: '드리프트', trait: '높은 코너링', effect: '접지력·조향 +3%, 드리프트 게이지 +5%', tone: '퍼플', color: 0x7c3aed, bonus: { grip: 1.03, turn: 1.03, gauge: 1.05 } }
+    3: { name: '제로', role: '드리프트', trait: '높은 코너링', effect: '접지력·조향 +3%, 드리프트 게이지 +5%', tone: '퍼플', color: 0x7c3aed, bonus: { grip: 1.03, turn: 1.03, gauge: 1.05 } },
+    4: { name: '카이', role: '최고속도', trait: '직선에서 강함', effect: '최고속도 +2%, 부스터 속도 +1%', tone: '네이비', color: 0x1f2f8c, bonus: { top: 1.02, boostTop: 1.01 } },
+    5: { name: '미유', role: '부스터', trait: '오래가는 부스터', effect: '부스터 시간 +5%, 게이지 +3%, 가속 +2%', tone: '라이트 핑크', color: 0xf08fd8, bonus: { boostS: 1.05, gauge: 1.03, acc: 1.02 } }
 };
-export const CHAR_IDS = [1, 2, 3];
+export const CHAR_IDS = [1, 2, 3, 4, 5];
 
 const SKIN = 0xffd8bf, WHITE = 0xf3f4fb, BLACK = 0x17181f, PI = Math.PI;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -28,6 +31,9 @@ const onHead = (r, p, t) => V(Math.sin(p) * Math.sin(t) * r, Math.cos(t) * r, Ma
 /* 몸통 단면: 높이별 반지름 (앞뒤로 조금 납작) */
 const torsoR = curve([[0, 0.262], [0.07, 0.288], [0.16, 0.276], [0.3, 0.246], [0.4, 0.2], [0.47, 0.13]]);
 const onTorso = (p, y, off = 0) => { const r = torsoR(y) + off; return V(Math.sin(p) * r, y, Math.cos(p) * r * 0.84); };
+
+/* 추가 캐릭터 모델. X.wear 에 있는 번호는 characters-extra.js 가 그린다 */
+const X = extraParts({ V, mix, ss, curve, onHead, onTorso, SKIN, WHITE, BLACK });
 
 /* 색·광택을 꼭짓점에 칠해 한 덩어리로 합친다 (캐릭터 하나 = 드로우콜 2번) */
 class Clay {
@@ -106,6 +112,8 @@ function faceTexture(id) {
     c.width = W * 2; c.height = H * 2;
     const g = c.getContext('2d', { willReadFrequently: true });
     g.scale(2, 2);
+    const done = () => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+    if (X.wear[id]) { drawExtraFace(g, id); return done(); }
     const L = {
         1: { hi: '#5fb0ff', mid: '#1f62e8', lo: '#0a2476', lash: '#12142a', brow: '#11152f' },
         2: { hi: '#ff8fd0', mid: '#e23a94', lo: '#7a1050', lash: '#4a0f33', brow: '#b32566' },
@@ -155,9 +163,7 @@ function faceTexture(id) {
         if (id === 1) { g.moveTo(232, 298); g.quadraticCurveTo(262, 308, 288, 290); } else { g.moveTo(236, 292); g.quadraticCurveTo(256, 308, 276, 292); }
         g.stroke();
     }
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-    return t;
+    return done();
 }
 
 function star(r, depth) {
@@ -169,6 +175,7 @@ function star(r, depth) {
 
 /* ───────── 머리 ───────── */
 const HEADS = {
+    ...X.heads,
     1(b) {                                                    // 파란 헬멧 + 이마에 올린 고글
         const B = 0x1646e0, N = 0x0c2588, Y = 0xffb21a, HAIR = 0x141a40, r = 0.585;
         const edge = p => { const a = Math.abs(p); return a < 1.12 ? mix(1.1, 2.18, ss(0.72, 1.12, a)) : mix(2.18, 2.42, ss(1.12, PI, a)); };
@@ -268,11 +275,13 @@ const HEADS = {
 
 /* ───────── 옷 ───────── */
 const WEAR = {
+    ...X.wear,
     1: { leg: BLACK, cloth: 0.62, collar: 0x10247c },
     2: { leg: 0x1d1d27, cloth: 0.55, collar: BLACK, bare: true },
     3: { leg: 0x1b1a24, cloth: 0.75, collar: 0x14131b }
 };
 function torso(b, id) {
+    if (X.wear[id]) return X.torso(b, id);
     const all = (c, off, y0, y1) => b.patch(c, off, -PI, PI, y0, y1, 40, 8);
     const check = (c, p, y, s, back) => { for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) if ((i + j) % 2 === 0) b.patch(c, 0.008, p + (i - 1.5) * s, p + (i - 0.5) * s, y + (j - 1.5) * s * 0.27 * (back ? 1 : 1), y + (j - 0.5) * s * 0.27, 2, 1); };
     b.fx(WEAR[id].cloth);
@@ -315,6 +324,7 @@ function torso(b, id) {
     }
 }
 function sleeve(b, id, sh, el, wr, s) {
+    if (X.wear[id]) return X.sleeve(b, id, sh, el, wr, s);
     const mid = sh.clone().lerp(el, 0.55), fore = el.clone().lerp(wr, 0.55), cuff = el.clone().lerp(wr, 0.86);
     b.fx(WEAR[id].cloth);
     if (id === 1) {
@@ -330,6 +340,7 @@ function sleeve(b, id, sh, el, wr, s) {
 }
 /* 손: 손바닥 + 굽힌 손가락 4개 + 엄지. dir 은 팔뚝 방향 */
 function hand(b, id, at, dir, s) {
+    if (X.wear[id]) return X.hand(b, id, at, dir, s);
     const g = { 1: [WHITE, WHITE, 0x1b4be2], 2: [0xf77fb2, SKIN, WHITE], 3: [0x15141b, SKIN, 0x7d35e6] }[id], big = id === 1 ? 1.16 : 1;
     const d = dir.clone().normalize(), up = Math.abs(d.y) > 0.8 ? V(0, 0, 1) : V(0, 1, 0), side = V(0, 0, 0).crossVectors(up, d).normalize(), n = V(0, 0, 0).crossVectors(d, side).normalize();
     const q = (f, w, h) => at.clone().addScaledVector(d, f * big).addScaledVector(side, w * big).addScaledVector(n, h * big);
@@ -344,6 +355,7 @@ function hand(b, id, at, dir, s) {
 }
 /* 운동화: 두꺼운 밑창 + 앞코 + 발목 + 끈 */
 function shoe(b, id, x, y, z, s) {
+    if (X.wear[id]) return X.shoe(b, id, x, y, z, s);
     const c = { 1: { up: 0x1b3fb8, toe: WHITE, sole: WHITE, line: 0xffb21a, collar: WHITE, lace: WHITE }, 2: { up: WHITE, toe: WHITE, sole: 0xf26aa5, line: 0xf77fb2, collar: WHITE, lace: 0xf26aa5 }, 3: { up: 0x252334, toe: 0xb9b0ea, sole: WHITE, line: 0x7d35e6, collar: 0x2f2c42, lace: 0xd9d4f4 } }[id];
     const out = new THREE.Shape();
     out.moveTo(-0.1, -0.17); out.bezierCurveTo(-0.13, -0.02, -0.17, 0.14, -0.14, 0.26); out.bezierCurveTo(-0.1, 0.38, 0.1, 0.38, 0.14, 0.26); out.bezierCurveTo(0.17, 0.14, 0.13, -0.02, 0.1, -0.17); out.bezierCurveTo(0.07, -0.23, -0.07, -0.23, -0.1, -0.17);
@@ -359,6 +371,7 @@ function shoe(b, id, x, y, z, s) {
     b.ball(c.line, 0.06, x, y + 0.01, z - 0.165, 1.1, 1.2, 0.5);
 }
 function leg(b, id, hip, kn, ft, s) {
+    if (X.wear[id]) return X.leg(b, id, hip, kn, ft, s);
     const w = WEAR[id];
     b.fx(w.cloth);
     if (id === 2) {
@@ -413,9 +426,11 @@ function parts(id, pose) {
         sleeve(b, id, sh, el, wr, s);
         hand(b, id, ha, ha.clone().sub(el), s);
         const hip = V(s * 0.125, -0.04, 0), kn = j(P.knee, s), ft = P.foot ? j(P.foot, s) : null;
+        if (ft && pose === 'stand' && X.spread[id]) { ft.x += s * X.spread[id]; kn.x += s * X.spread[id] * 0.6; }
         leg(b, id, hip, kn, ft, s);
         if (ft) shoe(b, id, ft.x, ft.y - 0.01, ft.z + 0.02, s);
     });
+    if (id === 5 && pose !== 'sit') X.tail(b);
     b.m.copy(headM);
     b.fx(0.55).ball(SKIN, 0.475, 0, 0, 0, 1, 0.97, 1);
     if (id !== 1) b.pair(s => b.ball(SKIN, 0.09, s * 0.46, -0.06, 0.02, 0.5, 1, 0.8));

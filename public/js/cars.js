@@ -28,13 +28,14 @@ export const CARS = {
     14: car('KX 블루스톰 GT', '네온 휠을 단 최고급 슈퍼카', 0x1450e6, 3200, { top: 75, acc: 57, boostTop: 115, boostAcc: 170, boostS: 2.25, grip: 75, turn: 2.4, drift: 4.0, gauge: 61, weight: 1.2 })};
 export const CAR_IDS = Object.keys(CARS).map(Number).sort((a, b) => CARS[a].price - CARS[b].price || (b === 13) - (a === 13) || a - b);   // 블루스톰 먼저, 그다음 가격순
 export const STAT_LABELS = ['최고속도', '가속', '코너링', '드리프트', '부스터', '무게'];
-const GOLD = 0xe0a526;
+const GOLD = 0xe0a526, SILVER = 0xc4cbd8;
 export const PAINTS = [
     { id: 0, name: '기본색', color: null, price: 0 }, { id: 1, name: '바이올렛', color: 0x8b3ff0, price: 0 },
     { id: 2, name: '체리 레드', color: 0xe11d48, price: 150 }, { id: 3, name: '스카이', color: 0x38bdf8, price: 150 },
     { id: 4, name: '라임', color: 0x84cc16, price: 150 }, { id: 5, name: '핑크', color: 0xf472b6, price: 200 },
     { id: 6, name: '펄 화이트', color: 0xf8fafc, price: 250 }, { id: 7, name: '미드나잇', color: 0x18203a, price: 250 },
-    { id: 8, name: '골드', color: GOLD, shine: 'linear-gradient(135deg, #a86a08, #ffd257 38%, #fff6cf 50%, #f0b02e 62%, #9c5f05)', price: 600 }
+    { id: 8, name: '골드', color: GOLD, shine: 'linear-gradient(135deg, #a86a08, #ffd257 38%, #fff6cf 50%, #f0b02e 62%, #9c5f05)', price: 600 },
+    { id: 9, name: '실버', color: SILVER, shine: 'linear-gradient(135deg, #7d8796, #e3e9f2 38%, #ffffff 50%, #bcc5d3 62%, #6d7686)', price: 600 }
 ];
 export const UPGRADES = [
     { id: 'speed', name: '최고속도', desc: '레벨당 +2.5%' }, { id: 'accel', name: '가속', desc: '레벨당 +8%' },
@@ -614,17 +615,21 @@ function glowTex() {
     return new THREE.CanvasTexture(c);
 }
 
-/* 골드 도색: 주변이 비치는 금속 + 차체를 따라 천천히 흐르는 빛줄기 */
-function goldPaint() {
+/* 골드·실버 도색: 주변이 비치는 금속 + 차체를 따라 천천히 흐르는 빛줄기 */
+const METALS = {
+    [GOLD]: { m: { color: 0xffb52e, metalness: 0.88, roughness: 0.2, envMapIntensity: 1.7, emissive: 0x5a3500, emissiveIntensity: 0.35 }, light: [0.42, 0.36, 0.21] },
+    [SILVER]: { m: { color: 0xeaeef6, metalness: 0.82, roughness: 0.16, envMapIntensity: 2.5, emissive: 0x59606e, emissiveIntensity: 0.4 }, light: [0.42, 0.45, 0.5] }
+};
+function metalPaint({ m: look, light }) {
     const time = { value: 0 };
-    const m = new THREE.MeshPhysicalMaterial({ color: 0xffb52e, metalness: 0.88, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.03, envMap, envMapIntensity: 1.7, emissive: 0x5a3500, emissiveIntensity: 0.35 });
+    const m = new THREE.MeshPhysicalMaterial({ ...look, clearcoat: 1, clearcoatRoughness: 0.03, envMap });
     m.onBeforeCompile = s => {
-        s.uniforms.uShine = time;
+        s.uniforms.uShine = time; s.uniforms.uLight = { value: new THREE.Color(...light) };
         s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vShine;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvShine = position.z + position.y * 0.7 + position.x * 0.35;');
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vShine;\nuniform float uShine;')
-            .replace('#include <opaque_fragment>', 'float band = fract(vShine * 0.09 - uShine * 0.28);\noutgoingLight += vec3(1.0, 0.86, 0.5) * (smoothstep(0.44, 0.5, band) - smoothstep(0.5, 0.56, band)) * 0.42;\n#include <opaque_fragment>');
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vShine;\nuniform float uShine;\nuniform vec3 uLight;')
+            .replace('#include <opaque_fragment>', 'float band = fract(vShine * 0.09 - uShine * 0.28);\noutgoingLight += uLight * (smoothstep(0.44, 0.5, band) - smoothstep(0.5, 0.56, band));\n#include <opaque_fragment>');
     };
-    m.customProgramCacheKey = () => 'gold';
+    m.customProgramCacheKey = () => 'metal';
     m.onBeforeRender = () => { time.value = performance.now() / 1000; };
     return m;
 }
@@ -637,7 +642,7 @@ export function buildCar(id, color, char = 1) {
     root.add(body);
     body.add(chassis);
     const c = new THREE.Color(color);
-    const paint = color === GOLD ? goldPaint() : new THREE.MeshPhysicalMaterial({ color: c, metalness: 0.25, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08, envMap, envMapIntensity: 0.9 });
+    const paint = METALS[color] ? metalPaint(METALS[color]) : new THREE.MeshPhysicalMaterial({ color: c, metalness: 0.25, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08, envMap, envMapIntensity: 0.9 });
     const tail = new THREE.MeshStandardMaterial({ color: 0xc1121f, emissive: 0xff1a2e, emissiveIntensity: 0.9, roughness: 0.3 });
     const b = new Builder();
     const info = (MODELS[id] || MODELS[1])(b, paint, tail);
