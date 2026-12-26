@@ -1,5 +1,6 @@
 // 맵 목록: 기존 10개(크기 보정) + 새 맵 6개
-import { LAYOUTS, MAPS as BASE } from './tracks.js';
+import { LAYOUTS, MAPS as BASE, tgBuild } from './tracks.js';
+import { REDESIGN, CIRCUITS, HAZARDS } from './circuits.js';
 
 /* 기존 맵: 일반 길을 12% 길게, 지름길은 폭을 좁게 */
 const K = 1.12;
@@ -37,7 +38,7 @@ const NEW = {
         mount: { low: 0x4c9a4f, mid: 0x79b86b, high: 0xa5d08d, snow: null }, cloud: 'rgba(255,255,255,', curb: [0x3b82f6, 0xffffff]
     },
     12: {
-        name: '해변 리조트', desc: '바다를 끼고 도는 큰 S자 · 점프대 2곳', level: 2,
+        name: '해변 리조트', desc: '석호를 가로지르는 큰 다리 · 점프대 2곳 · 지름길 2곳', level: 2,
         layout: { W: 18, fn: beach, ramps: [{ at: at(beach, 1.95), len: 5, h: 5 }, { at: at(beach, 5.0), len: 5, h: 5 }], pads: [at(beach, 0.5), at(beach, 1.7), at(beach, 3.1), at(beach, 4.75), at(beach, 5.8)] },
         skyTop: 0x0a6fe0, sky: 0x5fd3ff, horizon: 0xfff3d6, ground: 0xf3dba0, groundDot: 0xe6c680,
         road: 0x5b6475, rail: 0xffffff, grip: 0.96, sun: 'rgba(255,246,205,1)', fog: 0.0017, sea: 0x18b5d8,
@@ -61,7 +62,7 @@ const NEW = {
         cloud: 'rgba(120,60,60,', curb: [0xf97316, 0x1f1418]
     },
     14: {
-        name: '벚꽃 계곡', desc: '꽃잎이 날리는 언덕길 · 리듬감 있는 연속 커브', level: 3,
+        name: '벚꽃 계곡', desc: '산을 오르는 지그재그 · 계곡 다리 · 지름길 2곳', level: 3,
         layout: {
             W: 17, fn: sakura,
             hkeys: [at(sakura, 0, 0), at(sakura, 0.9, 9), at(sakura, 1.7, 2), at(sakura, 2.6, 11), at(sakura, 3.5, 0), at(sakura, 4.4, 8), at(sakura, 5.4, 0)],
@@ -94,6 +95,7 @@ const NEW = {
             W: 17,
             verts: [[-260, -260, 0], [120, -260, 42], [120, -115, 42], [305, -115, 42], [305, -260, 42], [470, -260, 50], [470, 60, 55], [240, 60, 45], [240, 225, 48], [-40, 225, 45], [-40, 60, 42], [-205, 60, 42], [-205, 225, 45], [-410, 225, 65], [-410, -260, 65]],
             ramps: [{ at: [470, -120], len: 5, h: 4.5 }],
+            branches: [{ kind: 'cut', w: 8.5, verts: [[-160, 60, 0], [-400, 60, 34], [-410, 0, 0]] }],
             pads: [[-150, -260], [200, -115], [470, -20], [100, 225], [-120, 60], [-410, 60]]
         },
         skyTop: 0x101a30, sky: 0x33496b, horizon: 0x8fa5c2, ground: 0x333d4e, groundDot: 0x28303f,
@@ -105,7 +107,7 @@ const NEW = {
 };
 
 const META = {
-    1: ['완만한 S자 곡선이 이어지는 넓은 숲길', 1, 1], 2: ['급 유턴 2연속 · 바위 기둥 갈림길 · 지름길', 3, 0.92], 3: ['미끄러운 빙판 · 지그재그 헤어핀', 4, 0.74],
+    1: ['언덕을 오르내리는 숲길 · 넓은 광장 · 지름길 2곳', 2, 1], 2: ['급 유턴 2연속 · 바위 기둥 갈림길 · 지름길', 3, 0.92], 3: ['미끄러운 빙판 · 지그재그 헤어핀', 4, 0.74],
     4: ['계단식 급커브 · 네온 기둥 갈림길', 3, 1], 5: ['언덕 · 점프대 3곳 · 헤어핀', 3, 1], 6: ['좁은 점프대로 날아가는 위쪽 지름길 2곳', 4, 1],
     7: ['중앙 타워를 도는 원형 서킷 · 갈림길', 3, 1], 8: ['8자 코스 · 다리 위아래로 교차', 3, 0.98], 9: ['긴 직선 · S자 · 헤어핀', 3, 1.04], 10: ['긴 직선 두 개 · 지그재그 · 샛길', 3, 1.02]
 };
@@ -113,5 +115,15 @@ Object.entries(META).forEach(([id, [desc, level, grip]]) => Object.assign(BASE[i
 BASE[3].weather = 'snow';
 BASE[4].dark = BASE[8].dark = true;
 
-export const MAPS = Object.assign({}, BASE, NEW);
-export const MAP_IDS = [11, 1, 12, 14, 2, 5, 4, 7, 8, 9, 10, 3, 6, 13, 15, 16];   // 쉬운 순서
+export const MAPS = Object.assign({}, BASE, NEW, CIRCUITS);
+Object.entries(REDESIGN).forEach(([id, layout]) => { MAPS[id].layout = layout; });
+Object.entries(HAZARDS).forEach(([id, h]) => { MAPS[id].hazards = h; });
+export const MAP_IDS = [11, 1, 12, 14, 2, 5, 4, 7, 8, 9, 10, 3, 6, 13, 15, 16, 17, 18];   // 쉬운 순서
+
+/* 지도에 그릴 모양: 본도로와 지름길 */
+const shapes = {};
+export function trackShape(id) {
+    if (shapes[id]) return shapes[id];
+    const roads = tgBuild(MAPS[id].layout, 17).roads, pts = R => R.frames.map(f => [f.x, f.z, f.y]);
+    return (shapes[id] = { main: pts(roads[0]), forks: roads.slice(1).map(R => ({ kind: R.kind, pts: pts(R) })) });
+}

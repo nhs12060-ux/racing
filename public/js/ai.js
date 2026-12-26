@@ -37,7 +37,7 @@ export class AiField {
     place(a, dt) {
         const f = ((a.s / this.ds) % this.n + this.n) % this.n, i = Math.floor(f), t = f - i, A = this.F[i], B = this.F[(i + 1) % this.n];
         const mix = (p, q) => p + (q - p) * t;
-        const nx = mix(A.nx, B.nx), nz = mix(A.nz, B.nz), gy = mix(A.y, B.y) + 0.06;
+        const nx = mix(A.nx, B.nx), nz = mix(A.nz, B.nz), tilt = mix(A.b, B.b), gy = mix(A.y, B.y) + a.lat * tilt + 0.06;
         const heading = Math.atan2(mix(A.tx, B.tx), mix(A.tz, B.tz));
         // 점프대에서 자연스럽게 날아갔다 내려온다
         if (dt > 0) {
@@ -45,13 +45,13 @@ export class AiField {
             if (!a.air) { if (rise < -20 && a.v > 20) { a.air = true; a.vy = Math.max(0, a.rise || 0) * 1.1; } else { a.y = gy; a.rise = rise; } }
             if (a.air) { a.vy -= this.w.gravity * dt; a.y += a.vy * dt; if (a.y <= gy) { a.y = gy; a.air = false; a.rise = 0; } }
         }
-        a.pose = { x: mix(A.x, B.x) + nx * a.lat, z: mix(A.z, B.z) + nz * a.lat, gy, nx, nz, dir: heading, yaw: heading + a.slip };
+        a.pose = { x: mix(A.x, B.x) + nx * a.lat, z: mix(A.z, B.z) + nz * a.lat, gy, nx, nz, dir: heading, yaw: heading + a.slip, tilt };
     }
     update(dt, elapsed, playerS) {
-        const L = this.L, w = this.w, half = w.width - 4.5;
+        const L = this.L, w = this.w, F = this.F, n = this.n;
         this.list.forEach(a => {
             if (elapsed < a.wait && !a.done) return;
-            const k = this.k(a.s);
+            const k = this.k(a.s), at = ((Math.floor(a.s / this.ds) % n) + n) % n, half = Math.min(F[at].w, F[(at + 5) % n].w) - 4.5;
             let kMax = 0;
             for (let j = 0; j <= 10; j += 2) kMax = Math.max(kMax, Math.abs(this.k(a.s, j)));
             let goal = a.top * L.mul * Math.max(L.minF, 1 - L.corner * kMax * 32 / Math.pow(w.grip, 0.4));
@@ -73,7 +73,12 @@ export class AiField {
             // 앞차를 피해 옆으로
             const block = this.list.find(o => o !== a && o.s > a.s && o.s - a.s < 9 && Math.abs(o.lat - a.lat) < 3);
             const dodge = block ? (a.lat >= block.lat ? 5 : -5) : 0;
-            const target = Math.max(-half, Math.min(half, a.latT + inside + dodge));
+            let want = a.latT + inside + dodge;
+            for (const h of w.hazards) {                                // 움직이는 장애물은 넓은 쪽으로 돌아간다
+                const d = (h.i - at + n) % n, r = h.size + 2.5;
+                if (d < 13 && Math.abs(want - h.lat) < r) want = h.lat + (h.lat > 0 || (h.lat === 0 && a.lat < 0) ? -r : r);
+            }
+            const target = Math.max(-half, Math.min(half, want));
             a.latV += ((target - a.lat) * 1.4 - a.latV) * Math.min(1, dt * 3);
             a.lat = Math.max(-half, Math.min(half, a.lat + a.latV * dt));
             const drifting = Math.abs(k) > 0.016 && a.v > 30 && !a.air;

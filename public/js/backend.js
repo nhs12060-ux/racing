@@ -30,6 +30,7 @@ function normalize(p, name) {
     [1, 2, 3, 4, 5, 6, 13].forEach(i => { o.cars[i] = true; });
     o.paints[0] = o.paints[1] = true;
     delete o.tickets; delete o.ticketDay;                    // 없앤 기능의 옛 저장값
+    if (!p || !(p.mapv >= 2)) { [1, 12, 14].forEach(i => { delete o.records[i]; }); o.mapv = 2; }   // 코스를 새로 설계한 맵의 옛 기록은 비교할 수 없어 지운다
     if (!o.cars[o.car]) o.car = 1;
     if (!o.paints[o.paint]) o.paint = 0;
     if (!CHARS[o.char]) o.char = 1;

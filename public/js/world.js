@@ -2,12 +2,16 @@
 import * as THREE from 'three';
 import { tgBuild, tgNearest } from './tracks.js';
 import { MAPS } from './maps.js';
+import { edge, sweep, scatter, buildTerrain, buildStructures } from './structures.js';
 
 let scene, currentMapId = 1;
 let roads = [], wedges = [], trackFrames = [], trackWidth = 18;
 let boostPads = [], boostPadMat = null;
+let groundAt = () => 0, lod = [], structures = null;
 const BRIGHT = [0xff4d6d, 0xffd166, 0x06d6a0, 0x4cc9f0, 0xb388ff, 0xff9f1c];
 
+let worldEnv = null;
+export function setWorldEnv(t) { worldEnv = t; }
 export function canvasTex(canvas) {
     const t = new THREE.CanvasTexture(canvas);
     t.colorSpace = THREE.SRGBColorSpace;
@@ -31,7 +35,7 @@ export function createWorld(mapId, targetScene) {
     currentMapId = mapId;
     buildRoads(cfg);
 
-    scene.fog = new THREE.FogExp2(cfg.horizon, cfg.fog || 0.0026);
+    scene.fog = new THREE.FogExp2(cfg.fogColor || cfg.horizon, cfg.fog || 0.0026);
     scene.add(new THREE.HemisphereLight(0xffffff, cfg.glow ? 0x6b5bb5 : 0x7a8a99, cfg.dark ? 1.7 : 2.3));
     const sun = new THREE.DirectionalLight(cfg.sunColor || 0xfff4e0, cfg.dark ? 1.6 : 2.6);
     sun.castShadow = true;
@@ -46,10 +50,11 @@ export function createWorld(mapId, targetScene) {
     buildSea(cfg);
     const weather = buildWeather(cfg);
 
+    let lodT = 0;
     const W = {
-        id: mapId, cfg, roads, wedges, frames: trackFrames, width: trackWidth, pads: boostPads, sun,
+        id: mapId, lod, cfg, roads, wedges, frames: trackFrames, width: trackWidth, pads: boostPads, sun,
         grip: cfg.grip || 1, gravity: 50 * (cfg.gravity || 1),
-        pillars: cfg.layout.pillars || [],
+        pillars: (cfg.layout.pillars || []).concat(structures.colliders), hazards: structures.hazards, gates: structures.gates, tall: !!cfg.layout.path,
         query: (x, z, refY) => query(roads, wedges, x, z, refY),
         spawn(index) {
             const f = trackFrames[0] === W.frames[0] ? trackFrames[0] : W.frames[0];
@@ -64,6 +69,8 @@ export function createWorld(mapId, targetScene) {
             sun.position.set(focus.x + 60, focus.y + 120, focus.z + 60);
             sun.target.position.set(focus.x, focus.y, focus.z);
             if (weather) weather(dt, cam);
+            structures.update(Date.now() / 1000 % 100000, dt, cam);
+            if (++lodT % 12 === 0) W.lod.forEach(l => { l.o.visible = l.c.distanceTo(cam.position) < l.far; });
         }
     };
     return W;
@@ -106,21 +113,21 @@ export function query(roadList, wedgeList, px, pz, refY) {
             if (i < 0) continue;
             const s = surfaceAt(R, i, px, pz);
             if (!s) continue;
-            const c = { R, i, y: s.y, lat: s.lat, cx: s.cx, cz: s.cz, ex: s.lat - (R.w - 1.55) };
+            const c = { R, i, y: s.y, lat: s.lat, cx: s.cx, cz: s.cz, w: s.w, ex: s.lat - (s.w - 1.55) };
             if (!near || c.ex < near.ex) near = c;
-            if (s.lat <= R.w + 1.5) cands.push(c);
+            if (s.lat <= s.w + 1.5) cands.push(c);
         }
     }
-    if (!cands.length) return { off: true, y: 0, excess: near.ex, R: near.R, i: near.i, cx: near.cx, cz: near.cz, lim: near.R.w - 1.55 };
+    if (!cands.length) return { off: true, y: 0, excess: near.ex, R: near.R, i: near.i, cx: near.cx, cz: near.cz, lim: near.w - 1.55, ny: near.y };
     let pool = cands.filter(c => c.y <= refY + 1.5);
     if (!pool.length) pool = [cands.reduce((a, c) => (c.y < a.y ? c : a))];
     const maxY = Math.max(...pool.map(c => c.y));
     const same = pool.filter(c => c.y >= maxY - 0.8);
-    const best = same.reduce((a, c) => (c.lat / c.R.w < a.lat / a.R.w ? c : a));
+    const best = same.reduce((a, c) => (c.lat / c.w < a.lat / a.w ? c : a));
     const wall = same.reduce((a, c) => (c.ex < a.ex ? c : a));
     let wy = 0;
     for (const w of wedgeList) if (Math.abs(best.y - w.baseY) < 2.4) wy = Math.max(wy, wedgeHeightAt(w, px, pz));
-    return { off: false, y: best.y + wy + 0.06, R: best.R, i: best.i, lat: best.lat, excess: wall.ex, cx: wall.cx, cz: wall.cz, lim: wall.R.w - 1.55 };
+    return { off: false, y: best.y + wy + 0.06, R: best.R, i: best.i, lat: best.lat, excess: wall.ex, cx: wall.cx, cz: wall.cz, lim: wall.w - 1.55 };
 }
 
 /* 체크무늬 아치 (출발선·로비 공용). 길 방향이 z축 */
@@ -181,6 +188,13 @@ export function chevronTex(dir) {
     });
     return canvasTex(c);
 }
+/* (x,z) 가 본도로의 가까운 구간을 뺀 '비슷한 높이의 다른 도로' 위인지 */
+function blockedAt(x, z, y, self) {
+    return roads.some(R => R.frames.some((g, j) => {
+        if (R.id === 0 && Math.min(Math.abs(j - self), R.n - Math.abs(j - self)) < 14) return false;
+        return Math.abs(g.by - y) < 9 && (g.x - x) ** 2 + (g.z - z) ** 2 < (g.w + 1.2) ** 2;
+    }));
+}
 function buildCornerSigns(R) {
     const lists = { 1: [], '-1': [] };
     const n = R.n;
@@ -191,10 +205,10 @@ function buildCornerSigns(R) {
         const f = R.frames[(i + 2) % n];
         const side = turn > 0 ? -1 : 1;                    // 바깥쪽
         if (R.railMask[side > 0 ? 1 : 0][(i + 2) % n]) continue;
-        const off = side * (R.w + 1.3);
+        const off = side * (f.w + 1.3);
         const x = f.x + f.nx * off, z = f.z + f.nz * off;
-        if (distToTrackSq(x, z) < (R.w + 0.6) * (R.w + 0.6)) continue;
-        lists[turn > 0 ? 1 : -1].push({ x, z, y: f.by + 3.1, r: Math.atan2(-f.nx * side, -f.nz * side) });
+        if (blockedAt(x, z, f.by, i + 2)) continue;
+        lists[turn > 0 ? 1 : -1].push({ x, z, y: f.by + off * f.b + 3.6, r: Math.atan2(-f.nx * side, -f.nz * side) });
     }
     [1, -1].forEach(d => {
         const L = lists[d];
@@ -343,8 +357,8 @@ function computeRoadMasks() {
             const f = R.frames[i];
             for (let b = 0; b < roads.length; b++) {
                 const Q = roads[b];
-                const lim = R.w + Q.w + 3;
                 for (let j = 0; j < Q.n; j++) {
+                    const lim = f.w + Q.frames[j].w + 3;
                     if (a === b) {
                         let dj = Math.abs(j - i);
                         if (R.closed) dj = Math.min(dj, R.n - dj);
@@ -373,7 +387,7 @@ function computeRoadMasks() {
         for (let i = 0; i < R.n; i++) {
             const f = R.frames[i];
             [1, -1].forEach(s => {
-                const px = f.x + f.nx * R.w * s, pz = f.z + f.nz * R.w * s;
+                const px = f.x + f.nx * f.w * s, pz = f.z + f.nz * f.w * s;
                 let covered = false;
                 for (let b = 0; b < roads.length && !covered; b++) {
                     const Q = roads[b];
@@ -386,9 +400,9 @@ function computeRoadMasks() {
                             if (dj < 50) continue;
                         }
                         const A = Q.frames[j], B = Q.frames[(j + 1) % Q.n];
-                        if (Math.abs(A.x - px) > Q.w + 12 || Math.abs(A.z - pz) > Q.w + 12) continue;
+                        if (Math.abs(A.x - px) > A.w + 12 || Math.abs(A.z - pz) > A.w + 12) continue;
                         if (Math.abs((A.y + B.y) / 2 - f.y) > 5) continue;
-                        if (segDist(px, pz, A, B) < Q.w - 0.8) { covered = true; break; }
+                        if (segDist(px, pz, A, B) < A.w - 0.8) { covered = true; break; }
                     }
                 }
                 if (covered) R.railMask[s > 0 ? 1 : 0][i] = 1;
@@ -417,7 +431,9 @@ function surfaceAt(R, i, px, pz) {
         t = Math.max(0, Math.min(1, t));
         const cx = A.x + ex * t, cz = A.z + ez * t;
         const lat = Math.hypot(px - cx, pz - cz);
-        if (!best || lat < best.lat) best = { y: A.y + (B.y - A.y) * t, lat, raw, i0, cx, cz };
+        if (best && lat >= best.lat) return;
+        const mix = k => A[k] + (B[k] - A[k]) * t, w = mix('w'), side = Math.max(-w, Math.min(w, (px - cx) * mix('nx') + (pz - cz) * mix('nz')));
+        best = { y: mix('y') + side * mix('b'), lat, raw, i0, cx, cz, w };
     };
     if (R.closed) {
         tryIdx(i, (i + 1) % n);
@@ -434,21 +450,16 @@ function surfaceAt(R, i, px, pz) {
 
 
 /* ---------------- 도로 메쉬 ---------------- */
+/* 도로를 따라가는 띠. offA/offB 는 중심에서 옆으로 잰 거리 (구간 폭이 달라 함수로 받는다). 충돌 계산과 같은 프레임·뱅크를 쓴다 */
 function buildRibbon(R, offA, offB, yOff, colorFn, mat) {
-    const n = R.n;
-    const segs = R.closed ? n : n - 1;
-    const pos = [], col = [], idx = [];
+    const n = R.n, segs = R.closed ? n : n - 1, pos = [], col = [], uv = [], idx = [];
     let v = 0;
     for (let i = 0; i < segs; i++) {
         const c = colorFn(i);
         if (!c) continue;
-        const A = R.frames[i], B = R.frames[(i + 1) % n];
-        pos.push(
-            A.x + A.nx * offA, A.y + yOff, A.z + A.nz * offA,
-            A.x + A.nx * offB, A.y + yOff, A.z + A.nz * offB,
-            B.x + B.nx * offA, B.y + yOff, B.z + B.nz * offA,
-            B.x + B.nx * offB, B.y + yOff, B.z + B.nz * offB
-        );
+        const A = R.frames[i], B = R.frames[(i + 1) % n], a0 = offA(A), a1 = offB(A), b0 = offA(B), b1 = offB(B), s = i * 5.2 / 11;
+        pos.push(...edge(A, a0, yOff), ...edge(A, a1, yOff), ...edge(B, b0, yOff), ...edge(B, b1, yOff));
+        uv.push(a0 / 11, s, a1 / 11, s, b0 / 11, s + 5.2 / 11, b1 / 11, s + 5.2 / 11);
         for (let k = 0; k < 4; k++) col.push(c.r, c.g, c.b);
         idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
         v += 4;
@@ -456,161 +467,114 @@ function buildRibbon(R, offA, offB, yOff, colorFn, mat) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     geo.setIndex(idx);
     geo.computeVertexNormals();
     return new THREE.Mesh(geo, mat);
 }
+const ribbonMat = (offset, rough = 0.8, extra = {}) => new THREE.MeshStandardMaterial({
+    color: 0xffffff, vertexColors: true, roughness: rough, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -offset, polygonOffsetUnits: -offset, ...extra
+});
+const glowRibbon = (offset, opacity) => new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -offset, polygonOffsetUnits: -offset });
 
-function ribbonMat(offset, rough) {
-    return new THREE.MeshStandardMaterial({
-        color: 0xffffff, vertexColors: true, roughness: rough === undefined ? 0.8 : rough, metalness: 0,
-        side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -offset, polygonOffsetUnits: -offset
+/* 아스팔트 결: 자갈 알갱이 + 타이어가 지나간 두 줄 / 네온 맵은 패널 이음선 */
+function roadTexture(cfg) {
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.fillStyle = '#f2f2f2'; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 5200; i++) { const v = 200 + Math.random() * 55 | 0; g.fillStyle = `rgba(${v},${v},${v},.5)`; const s = 1 + Math.random() * 1.6; g.fillRect(Math.random() * 256, Math.random() * 256, s, s); }
+    if (cfg.neon) { g.strokeStyle = 'rgba(120,130,190,.55)'; g.lineWidth = 3; g.strokeRect(0, 0, 256, 256); g.strokeStyle = 'rgba(170,180,230,.4)'; g.lineWidth = 1.5; g.strokeRect(20, 20, 216, 216); }
+    else for (let i = 0; i < 9; i++) { g.strokeStyle = 'rgba(150,150,155,.35)'; g.lineWidth = 1; g.beginPath(); let x = Math.random() * 256, y = Math.random() * 256; g.moveTo(x, y); for (let k = 0; k < 5; k++) g.lineTo(x += (Math.random() - 0.5) * 40, y += Math.random() * 26); g.stroke(); }
+    const t = canvasTex(c); t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    return t;
+}
+
+/* 떠 있는 도로의 옆면과 바닥 */
+function buildDeck(R, cfg) {
+    const runs = []; let cur = [];
+    const n = R.n, high = i => { const f = R.frames[i]; return Math.max(f.y - Math.abs(f.b) * f.w - groundAt(f.x, f.z), f.y - f.by) > 0.6 || Math.abs(f.b) > 0.012; };
+    for (let i = 0; i <= (R.closed ? n : n - 1); i++) { if (high(i % n)) cur.push(R.frames[i % n]); else if (cur.length) { runs.push(cur); cur = []; } }
+    if (cur.length) runs.push(cur);
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: cfg.neon ? 0.4 : 0.05, side: THREE.DoubleSide, envMap: worldEnv, envMapIntensity: 0.3 });
+    const c1 = cfg.neon ? 0x2a3272 : cfg.dark ? 0x3b4263 : 0x9aa0ab, c2 = cfg.neon ? 0x171b45 : cfg.dark ? 0x23283f : 0x6a707c;
+    runs.forEach(run => {
+        if (run.length < 2) return;
+        // 가장자리 난간 받침 → 비스듬한 옆면 → 가운데가 두꺼운 상자 거더
+        const m = new THREE.Mesh(sweep(run, f => [[f.w, 0.05], [f.w + 0.9, 0.05], [f.w + 0.9, -0.9], [f.w * 0.55, -1.5], [f.w * 0.42, -2.6], [-f.w * 0.42, -2.6], [-f.w * 0.55, -1.5], [-f.w - 0.9, -0.9], [-f.w - 0.9, 0.05], [-f.w, 0.05]], k => (k > 2 && k < 7 ? c2 : c1)), mat);
+        m.castShadow = true;
+        scene.add(m);
     });
 }
 
-function buildDeck(R) {
-    const n = R.n, segs = R.closed ? n : n - 1;
-    const pos = [], idx = [];
-    let v = 0;
-    const th = 1.2;
-    const quad = (a, b, c, d) => {
-        pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2]);
-        idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
-        v += 4;
-    };
-    for (let i = 0; i < segs; i++) {
-        const A = R.frames[i], B = R.frames[(i + 1) % n];
-        if (Math.max(A.y, B.y) < 0.8) continue;
-        [1, -1].forEach(s => {
-            const o = R.w * s;
-            quad([A.x + A.nx * o, A.y + 0.05, A.z + A.nz * o], [A.x + A.nx * o, A.y - th, A.z + A.nz * o],
-                [B.x + B.nx * o, B.y + 0.05, B.z + B.nz * o], [B.x + B.nx * o, B.y - th, B.z + B.nz * o]);
-        });
-        quad([A.x - A.nx * R.w, A.y - th, A.z - A.nz * R.w], [A.x + A.nx * R.w, A.y - th, A.z + A.nz * R.w],
-            [B.x - B.nx * R.w, B.y - th, B.z - B.nz * R.w], [B.x + B.nx * R.w, B.y - th, B.z + B.nz * R.w]);
-    }
-    if (!R.closed) {
-        [0, n - 1].forEach(i => {
-            const A = R.frames[i];
-            if (A.y < 0.8) return;
-            quad([A.x - A.nx * R.w, A.y + 0.05, A.z - A.nz * R.w], [A.x + A.nx * R.w, A.y + 0.05, A.z + A.nz * R.w],
-                [A.x - A.nx * R.w, A.y - th, A.z - A.nz * R.w], [A.x + A.nx * R.w, A.y - th, A.z + A.nz * R.w]);
-        });
-    }
-    if (!pos.length) return null;
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x3b4350, roughness: 0.85, side: THREE.DoubleSide }));
-}
-
-function buildRoadMeshes(R, cfg, postGeo, postMat, railMat) {
-    const w = R.w;
-    const base = R.id === 0 ? 0 : 0.03;
+function buildRoadMeshes(R, cfg, mats) {
+    const base = R.id === 0 ? 0 : 0.03, cut = R.kind === 'cut', neon = cfg.neon, w = f => f.w, F = R.frames;
     const mask = (i, s) => R.mask[s > 0 ? 1 : 0][i];
-
-    let roadCol;
-    if (R.kind === 'cut') roadCol = new THREE.Color(0x8a6a44);
-    else {
-        roadCol = new THREE.Color(cfg.road);
-        if (R.kind === 'upper') roadCol.offsetHSL(0, 0, 0.035);
-    }
-    const roadAlt = roadCol.clone().offsetHSL(0, 0, 0.018);
-    const road = buildRibbon(R, -w, w, 0.08 + base, i => (i % 2 ? roadCol : roadAlt), ribbonMat(R.id === 0 ? 0 : 1, 0.78));
+    const C = (hex, l = 0) => new THREE.Color(hex).offsetHSL(0, 0, l), asphalt = C(cfg.road, cfg.neon ? 0.03 : 0.05);
+    // 구간마다 다른 노면: 좁은 다리는 판자/강판, 넓은 광장은 밝은 타일, 지름길은 흙길
+    const kinds = {
+        main: [asphalt, C(cfg.road, cfg.neon ? 0.045 : 0.065)], bridge: neon ? [C(0x2b3a86), C(0x22306e)] : cfg.dark ? [C(0x4a5270), C(0x424a66)] : [C(0xa9805a), C(0x97704c)],
+        plaza: [C(cfg.road, 0.13), C(cfg.road, 0.07)], cut: neon ? [C(0x5a3a9a), C(0x4a2f86)] : [C(0x8a6a44), C(0x7f613e)], upper: [C(cfg.road, 0.09), C(cfg.road, 0.075)]
+    };
+    const kind = i => (cut ? 'cut' : R.kind === 'upper' ? 'upper' : F[i].w < 12.6 && R.id === 0 ? 'bridge' : F[i].w > 20.5 ? 'plaza' : 'main');
+    const road = buildRibbon(R, f => -f.w, w, 0.08 + base, i => { const k = kind(i); return kinds[k][k === 'plaza' ? (i >> 1) % 2 : i % 2]; }, mats.road[R.id === 0 ? 0 : 1]);
     road.receiveShadow = true;
     scene.add(road);
 
-    const white = new THREE.Color(R.kind === 'cut' ? 0xe7d3a8 : 0xffffff);
-    const lineMat = ribbonMat(2 + R.id, 0.7);
+    const white = C(cut ? 0xe7d3a8 : 0xffffff), nA = neon && C(neon[0]), nB = neon && C(neon[1]);
     [1, -1].forEach(s => {
-        const a = s > 0 ? w - 2.0 : -(w - 1.45), b = s > 0 ? w - 1.45 : -(w - 2.0);
-        scene.add(buildRibbon(R, a, b, 0.12 + base, i => (mask(i, s) ? null : white), lineMat));
+        const line = neon ? (s > 0 ? nA : nB) : white;
+        scene.add(buildRibbon(R, f => s * (f.w - 2.0), f => s * (f.w - 1.45), 0.12 + base, i => (mask(i, s) ? null : line), neon ? mats.line : mats.paint));
+        if (neon) scene.add(buildRibbon(R, f => s * (f.w - 4.4), f => s * (f.w - 0.2), 0.13 + base, i => (mask(i, s) ? null : line), mats.halo));
     });
-    if (R.kind !== 'cut' && w >= 14) {
-        const dash = new THREE.Color(0xe5e7eb);
-        scene.add(buildRibbon(R, -0.2, 0.2, 0.11 + base, i => ((i % 6) < 3 ? dash : null), ribbonMat(2 + R.id, 0.7)));
+    if (!cut) {
+        const dash = C(0xe5e7eb), lane = C(neon ? 0x8fb4ff : 0xf5d565);
+        scene.add(buildRibbon(R, () => -0.22, () => 0.22, 0.11 + base, i => ((i % 6) < 3 ? dash : null), mats.paint));
+        // 넓은 구간엔 차선을 더 긋는다
+        [1, -1].forEach(s => scene.add(buildRibbon(R, f => s * f.w * 0.5 - 0.14, f => s * f.w * 0.5 + 0.14, 0.11 + base, i => (F[i].w > 16.5 && (i % 4) < 2 && !mask(i, s) ? lane : null), mats.paint)));
+        const cA = C(cfg.curb[0]), cB = C(cfg.curb[1]);
+        [1, -1].forEach(s => scene.add(buildRibbon(R, f => s * (f.w - 1.3), f => s * (f.w - 0.1), 0.1 + base, i => (mask(i, s) ? null : (i % 2 ? cA : cB)), mats.curb)));
     }
-    if (R.kind !== 'cut') {
-        const cA = new THREE.Color(cfg.curb[0]), cB = new THREE.Color(cfg.curb[1]);
-        const curbMat = ribbonMat(3 + R.id, 0.6);
-        [1, -1].forEach(s => {
-            const a = s > 0 ? w - 1.3 : -(w - 0.15), b = s > 0 ? w - 0.15 : -(w - 1.3);
-            scene.add(buildRibbon(R, a, b, 0.1 + base, i => (mask(i, s) ? null : (i % 2 ? cA : cB)), curbMat));
-        });
-    }
+    buildDeck(R, cfg);
 
-    const deck = buildDeck(R);
-    if (deck) scene.add(deck);
-
-    // 가드레일 (마스크 구간은 끊어서 생성)
-    const dummy = new THREE.Object3D();
+    // 방호벽 + 금속 난간 (다른 도로와 이어지는 곳은 끊는다)
     [1, -1].forEach(s => {
-        const off = w * s;
-        const on = (i) => !R.railMask[s > 0 ? 1 : 0][i];
-        const runs = [];
-        let cur = [];
-        const n = R.n;
-        let start = 0;
-        if (R.closed) {
-            let k0 = -1;
-            for (let i = 0; i < n; i++) if (!on(i)) { k0 = i; break; }
-            start = k0 < 0 ? 0 : (k0 + 1) % n;
-        }
-        for (let q = 0; q < n; q++) {
-            const i = (start + q) % n;
-            if (on(i)) {
-                const f = R.frames[i];
-                cur.push({ i, p: new THREE.Vector3(f.x + f.nx * off, (R.id === 0 ? f.by : f.y), f.z + f.nz * off) });
-            } else if (cur.length) { runs.push(cur); cur = []; }
-        }
+        const n = R.n, on = i => !R.railMask[s > 0 ? 1 : 0][i], runs = [];
+        let cur = [], start = 0;
+        if (R.closed) { let k0 = -1; for (let i = 0; i < n; i++) if (!on(i)) { k0 = i; break; } start = k0 < 0 ? 0 : (k0 + 1) % n; }
+        const whole = R.closed && F.every((_, i) => on(i));
+        for (let q = 0; q < n; q++) { const i = (start + q) % n; if (on(i)) cur.push(F[i]); else if (cur.length) { runs.push(cur); cur = []; } }
         if (cur.length) runs.push(cur);
+        const cw = C(neon ? 0x2c3576 : cut ? 0xb58a58 : cfg.dark ? 0x7d86a8 : 0xd8dce4), cs = C(cfg.curb[0]);
         runs.forEach(run => {
             if (run.length < 2) return;
-            const curve = new THREE.CatmullRomCurve3(run.map(r => r.p), false);
-            const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, run.length * 2, 0.42, 6, false), railMat);
-            mesh.position.y = 1.15;
-            mesh.castShadow = true;
-            scene.add(mesh);
-            R.postPts = R.postPts || [];
-            run.forEach((r, k) => { if (k % 4 === 0) R.postPts.push(r.p); });
+            const wall = new THREE.Mesh(sweep(run, f => [[s * f.w, -0.1], [s * (f.w + 0.12), 0.35], [s * (f.w + 0.3), 0.95], [s * (f.w + 0.62), 0.95], [s * (f.w + 0.85), -0.4]], (k, i) => (!neon && k > 0 && k < 3 && (i >> 2) % 4 === 0 ? cs : cw), whole, R.id === 0), mats.wall);
+            const rail = new THREE.Mesh(sweep(run, f => Array.from({ length: 7 }, (_, k) => { const a = k / 6 * Math.PI * 2; return [s * (f.w + 0.45) + Math.cos(a) * 0.2, 1.55 + Math.sin(a) * 0.2]; }), () => 0xffffff, whole, R.id === 0), neon ? (s > 0 ? mats.tubeA : mats.tubeB) : mats.rail);
+            wall.castShadow = rail.castShadow = true;
+            scene.add(wall, rail);
+            if (neon) scene.add(new THREE.Mesh(sweep(run, f => [[s * (f.w + 0.35), 0.3], [s * (f.w + 0.45), 1.55], [s * (f.w + 0.6), 3.2]], k => (k === 1 ? (s > 0 ? nA : nB) : 0x000000), whole, R.id === 0), mats.halo));
+            for (let k = 0; k < run.length; k += 2) mats.posts.push(edge(run[k], s * (run[k].w + 0.45), 1.2, R.id === 0));
         });
     });
 }
 
-function buildSupports() {
-    const spots = [];
+/* 고가 받침: 기둥 + 가로보. 아래로 다른 도로가 지나면 세우지 않는다 */
+function buildSupports(cfg) {
+    const cols = [], beams = [], d = new THREE.Object3D(), q = new THREE.Vector3();
     roads.forEach(R => {
-        for (let i = 0; i < R.n; i += 4) {
-            const f = R.frames[i];
-            if (f.y < 2.4) continue;
-            let blocked = false;
-            for (let b = 0; b < roads.length && !blocked; b++) {
-                const Q = roads[b];
-                for (let j = 0; j < Q.n; j += 2) {
-                    const g = Q.frames[j];
-                    if (g.y > f.y - 3) continue;
-                    const dx = g.x - f.x, dz = g.z - f.z;
-                    if (dx * dx + dz * dz < (Q.w + 4) * (Q.w + 4)) { blocked = true; break; }
-                }
-            }
-            if (!blocked) spots.push({ x: f.x, z: f.z, h: f.y - 1.2 });
+        for (let i = 2; i < R.n; i += 7) {
+            const f = R.frames[i], g = groundAt(f.x, f.z), h = f.by - 2.4 - g;
+            if (h < 1.6) continue;
+            const wide = f.w > 11 ? [-0.36, 0.36] : [0];
+            if (roads.some(Q => Q.frames.some((p, j) => j % 2 === 0 && p.y < f.y - 3 && (p.x - f.x) ** 2 + (p.z - f.z) ** 2 < (p.w + f.w * 0.5 + 3) ** 2))) continue;
+            wide.forEach(o => { q.set(...edge(f, o * f.w, 0, true)); const gy = groundAt(q.x, q.z) - 1; d.position.set(q.x, (f.by - 2.4 + gy) / 2, q.z); d.rotation.set(0, 0, 0); d.scale.set(1, f.by - 2.4 - gy, 1); d.updateMatrix(); cols.push({ m: d.matrix.clone() }); });
+            d.position.set(f.x, f.by - 2.7, f.z); d.rotation.set(0, Math.atan2(f.tx, f.tz), 0); d.scale.set(f.w * 1.25, 1.3, 2.4); d.updateMatrix(); beams.push({ m: d.matrix.clone() });
         }
     });
-    if (!spots.length) return;
-    const inst = new THREE.InstancedMesh(new THREE.CylinderGeometry(1.5, 1.9, 1, 10), new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.8 }), spots.length);
-    const d = new THREE.Object3D();
-    spots.forEach((s, k) => {
-        d.position.set(s.x, s.h / 2, s.z);
-        d.rotation.set(0, 0, 0);
-        d.scale.set(1, s.h, 1);
-        d.updateMatrix();
-        inst.setMatrixAt(k, d.matrix);
-    });
-    inst.instanceMatrix.needsUpdate = true;
-    scene.add(inst);
+    if (!cols.length) return;
+    const mat = new THREE.MeshStandardMaterial({ color: cfg.neon ? 0x343d85 : cfg.dark ? 0x4b5478 : 0xa7acb6, roughness: 0.82 });
+    scatter(scene, new THREE.CylinderGeometry(1.15, 1.5, 1, 14), mat, cols);
+    scatter(scene, new THREE.BoxGeometry(1, 1, 1), mat, beams);
 }
-
 function buildWedgeMesh(w) {
     const S = Math.max(2, Math.ceil(w.len / 2.6));
     const pos = [], col = [];
@@ -643,7 +607,7 @@ function buildWedgeMesh(w) {
 function buildTrackWorld(mapId) {
     const cfg = MAPS[mapId];
     const main = roads[0];
-    const w = main.w;
+    const w = main.frames[0].w;
 
     const ground = new THREE.Mesh(
         new THREE.PlaneGeometry(2600, 2600),
@@ -654,30 +618,20 @@ function buildTrackWorld(mapId) {
     ground.receiveShadow = true;
     scene.add(ground);
 
-    const postGeo = new THREE.CylinderGeometry(0.32, 0.32, 2.4, 8);
-    const postMat = new THREE.MeshStandardMaterial({ color: 0x556174, roughness: 0.6, metalness: 0.3 });
-    const railMat = new THREE.MeshStandardMaterial({ color: cfg.rail, metalness: 0.55, roughness: 0.35 });
-    roads.forEach(R => buildRoadMeshes(R, cfg, postGeo, postMat, railMat));
-
-    // 가드레일 기둥(한 번에)
-    let postTotal = 0;
-    roads.forEach(R => { postTotal += (R.postPts || []).length; });
-    if (postTotal) {
-        const posts = new THREE.InstancedMesh(postGeo, postMat, postTotal);
-        const d = new THREE.Object3D();
-        let k = 0;
-        roads.forEach(R => (R.postPts || []).forEach(p => {
-            d.position.set(p.x, p.y + 1.2, p.z);
-            d.rotation.set(0, 0, 0);
-            d.scale.setScalar(1);
-            d.updateMatrix();
-            posts.setMatrixAt(k++, d.matrix);
-        }));
-        posts.instanceMatrix.needsUpdate = true;
-        scene.add(posts);
-    }
-    buildSupports();
-
+    lod = [];
+    groundAt = cfg.layout.terrain ? buildTerrain(scene, cfg, roads) : () => 0;
+    const tex = roadTexture(cfg), neon = cfg.neon, wet = cfg.wet ? 0.28 : neon ? 0.42 : 0.86;
+    const glossy = cfg.wet || neon ? { map: tex, envMap: worldEnv, envMapIntensity: 0.55, metalness: 0.15 } : { map: tex };
+    const mats = {
+        road: [ribbonMat(0, wet, glossy), ribbonMat(1, wet, glossy)], paint: ribbonMat(3, 0.7), curb: ribbonMat(4, 0.6),
+        line: new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }), halo: glowRibbon(6, 0.3),
+        wall: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }),
+        rail: new THREE.MeshStandardMaterial({ color: cfg.rail, metalness: 0.75, roughness: 0.28, side: THREE.DoubleSide, envMap: worldEnv }),
+        tubeA: neon && new THREE.MeshBasicMaterial({ color: neon[0], side: THREE.DoubleSide }), tubeB: neon && new THREE.MeshBasicMaterial({ color: neon[1], side: THREE.DoubleSide }), posts: []
+    };
+    roads.forEach(R => buildRoadMeshes(R, cfg, mats));
+    scatter(scene, new THREE.CylinderGeometry(0.11, 0.13, 0.8, 8), new THREE.MeshStandardMaterial({ color: 0x8d97a8, roughness: 0.4, metalness: 0.6, envMap: worldEnv }), mats.posts.map(p => ({ m: new THREE.Matrix4().makeTranslation(p[0], p[1], p[2]) })), 240, lod);
+    buildSupports(cfg);
     // 도로 전체 점프대 표시 (노랑/검정 줄무늬, 끝은 빨강)
     if (main.ramps.length) {
         const ry = new THREE.Color(0xfacc15), rk = new THREE.Color(0x1f2937), rr = new THREE.Color(0xef4444);
@@ -685,7 +639,7 @@ function buildTrackWorld(mapId) {
         main.ramps.forEach(r => {
             for (let k = 0; k < r.len; k++) marks[(r.a + k) % main.n] = (k >= r.len - 1) ? rr : (k % 2 ? rk : ry);
         });
-        scene.add(buildRibbon(main, -(w - 1.6), w - 1.6, 0.17, i => marks[i] || null, ribbonMat(5, 0.5)));
+        scene.add(buildRibbon(main, f => 1.6 - f.w, f => f.w - 1.6, 0.17, i => marks[i] || null, ribbonMat(5, 0.5)));
     }
 
     // 출발선
@@ -720,6 +674,7 @@ function buildTrackWorld(mapId) {
     buildPillars(cfg);
     buildTrees(cfg);
     buildScenery(mapId);
+    structures = buildStructures({ scene, cfg, id: mapId, roads, pads: boostPads, wedges, ground: groundAt, env: worldEnv, lod, clear: (x, z, r) => !inSea(x, z) && distToTrackSq(x, z, r) > r * r });
 }
 
 
@@ -767,15 +722,15 @@ function buildBoostPads(mapId) {
     });
     const geo = new THREE.PlaneGeometry(7, 12);
     geo.rotateX(-Math.PI / 2);
-    const main = roads[0];
+    const main = roads[0], K = cfg.layout.scale || 1;
     const offs = [0, -6, 6];
     (cfg.layout.pads || []).forEach((p, k) => {
-        const i = tgNearest(main.frames, p[0], p[1]);
+        const i = tgNearest(main.frames, p[0] * K, p[1] * K, cfg.layout.path ? p[2] : undefined);
         const f = main.frames[i];
         const f1 = main.frames[(i + 1) % main.n];
-        const o = Math.min(main.w - 6, Math.abs(offs[k % 3])) * Math.sign(offs[k % 3]);
+        const o = Math.min(f.w - 6, Math.abs(offs[k % 3])) * Math.sign(offs[k % 3]);
         const run = Math.hypot(f1.x - f.x, f1.z - f.z) || 1;
-        addPad(geo, f.x + f.nx * o, f.y + 0.2, f.z + f.nz * o, Math.atan2(f.tx, f.tz), Math.atan2(f1.y - f.y, run));
+        addPad(geo, f.x + f.nx * o, f.y + o * f.b + 0.2, f.z + f.nz * o, Math.atan2(f.tx, f.tz), Math.atan2(f1.y - f.y, run));
     });
     // 좁은 점프대: 진입 전 패널 + 경사면 위 패널
     const narrow = new THREE.PlaneGeometry(Math.min(7, 2 * wedges.reduce((m, w) => Math.max(m, w.wid), 3.4)), 12);
@@ -826,7 +781,7 @@ function distToTrackSq(px, pz) {
         const F = roads[r].frames;
         for (let i = 0; i < F.length; i += 2) {
             const dx = F[i].x - px, dz = F[i].z - pz;
-            const d = dx * dx + dz * dz;
+            const e = Math.max(0, Math.sqrt(dx * dx + dz * dz) - F[i].w), d = e * e;
             if (d < best) best = d;
         }
     }
@@ -1070,7 +1025,7 @@ function buildTrees(cfg) {
         return 0;
     };
     const placed = variants.map(() => []);
-    const minD = trackWidth + 10;
+    const minD = 9;
     const nearTarget = 130, farTarget = 120;
     let nearCount = 0, farCount = 0;
 
@@ -1079,7 +1034,7 @@ function buildTrees(cfg) {
         if (nearCount < nearTarget && (attempt % 3 !== 0 || farCount >= farTarget)) {
             const f = trackFrames[Math.floor(Math.random() * trackFrames.length)];
             const side = Math.random() < 0.5 ? 1 : -1;
-            const off = trackWidth + 9 + Math.random() * 46;
+            const off = f.w + 9 + Math.random() * 46;
             px = f.x + f.nx * side * off + f.tx * (Math.random() - 0.5) * 12;
             pz = f.z + f.nz * side * off + f.tz * (Math.random() - 0.5) * 12;
             isNear = true;
@@ -1104,21 +1059,18 @@ function buildTrees(cfg) {
         const mat = glow
             ? new THREE.MeshBasicMaterial({ vertexColors: true })
             : new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, metalness: 0 });
-        const inst = new THREE.InstancedMesh(geo, mat, list.length);
+        const out = [];
         list.forEach((p, k) => {
             const sc = p.s * (v[0] === 'bush' || v[0] === 'rock' ? 1.0 : 1.15);
-            dummy.position.set(p.x, 0, p.z);
+            dummy.position.set(p.x, groundAt(p.x, p.z) - 0.1, p.z);
             dummy.rotation.set(0, p.r, 0);
             if (v[0] === 'tower') dummy.scale.set(0.9 + Math.random() * 0.7, 0.7 + Math.random() * 1.7, 0.9 + Math.random() * 0.7);
             else dummy.scale.set(sc, sc * (0.9 + Math.random() * 0.25), sc);
             dummy.updateMatrix();
-            inst.setMatrixAt(k, dummy.matrix);
             const b = 0.86 + Math.random() * 0.22;
-            inst.setColorAt(k, tint.setRGB(b, b, b));
+            out.push({ m: dummy.matrix.clone(), c: tint.setRGB(b, b, b).clone() });
         });
-        inst.instanceMatrix.needsUpdate = true;
-        if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-        scene.add(inst);
+        scatter(scene, geo, mat, out, v[0] === 'bush' || v[0] === 'rock' ? 330 : 900, lod);
     });
 }
 
@@ -1226,7 +1178,7 @@ function buildScenery(mapId) {
 
     // 트랙 옆 풍선 기둥
     const n = trackFrames.length;
-    const step = 6;
+    const step = 9;
     const bCount = Math.floor(n / step) * 2 + 2;
     const poles = new THREE.InstancedMesh(
         new THREE.CylinderGeometry(0.1, 0.1, 5, 6),
@@ -1239,16 +1191,17 @@ function buildScenery(mapId) {
     for (let i = 0; i < n; i += step) {
         const f = trackFrames[i];
         [1, -1].forEach(side => {
-            const off = side * (trackWidth + 3.4);
+            const off = side * (f.w + 3.4);
             const x = f.x + f.nx * off;
             const z = f.z + f.nz * off;
-            if (distToTrackSq(x, z) < (trackWidth + 2) * (trackWidth + 2)) return;   // 다른 도로 위에는 세우지 않음
+            if (blockedAt(x, z, f.by, i)) return;   // 다른 도로 위에는 세우지 않음
             dummy.rotation.set(0, 0, 0);
             dummy.scale.setScalar(1);
-            dummy.position.set(x, f.by + 2.5, z);
+            const by = f.by + off * f.b;
+            dummy.position.set(x, by + 2.5, z);
             dummy.updateMatrix();
             poles.setMatrixAt(b, dummy.matrix);
-            dummy.position.set(x, f.by + 5.7, z);
+            dummy.position.set(x, by + 5.7, z);
             dummy.scale.set(1, 1.2, 1);
             dummy.updateMatrix();
             balls.setMatrixAt(b, dummy.matrix);
@@ -1275,8 +1228,8 @@ function buildScenery(mapId) {
         const rad = rnd(40, 450);
         const px = Math.cos(ang) * rad * 1.25;
         const pz = Math.sin(ang) * rad * 1.1;
-        if (inSea(px, pz) || distToTrackSq(px, pz) < (trackWidth + 7) * (trackWidth + 7)) continue;
-        dummy.position.set(px, 0.4, pz);
+        if (inSea(px, pz) || distToTrackSq(px, pz) < 49) continue;
+        dummy.position.set(px, groundAt(px, pz) + 0.4, pz);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(rnd(0.7, 1.5), rnd(0.5, 1.0), rnd(0.7, 1.5));
         dummy.updateMatrix();

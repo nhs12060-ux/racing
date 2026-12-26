@@ -257,3 +257,11 @@ fieldset { border: 0; padding: 0; min-width: 0; } fieldset:disabled { opacity: .
 @media (max-width: 480px) { .go .act { min-width: 0; font-size: 1.1rem; } .invite { grid-template-columns: 1fr; justify-items: start; } }
 .seg button { word-break: keep-all; }
 @media (max-width: 480px) { .maps { grid-template-columns: 1fr 1fr; gap: .6rem; } .mapc p { display: none; } }
+
+/* 지름길 표시 */
+.cutkey { grid-column: 1/4; font-size: .8rem; font-weight: 800; color: #fff; text-shadow: 0 1px 3px #000; text-align: center; }
+.cutkey i, .mapc u i { display: inline-block; width: 1.5rem; height: .28rem; margin-right: .4rem; vertical-align: middle; background: repeating-linear-gradient(90deg, #ffd21f 0 .42rem, #2a2140 .42rem .56rem); }
+.mapc u { display: block; text-decoration: none; font-size: .82rem; font-weight: 800; color: #8a5a00; margin-bottom: .3rem; }
+.mapc { display: flex; flex-direction: column; justify-content: flex-start; }
+.mapc > div { display: flex; flex-direction: column; flex: 1; }
+.mapc span { margin-top: auto; }

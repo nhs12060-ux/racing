@@ -173,7 +173,8 @@ function sub(k, inp, gas, dt, W, ev) {
         q = W.query(k.x, k.z, k.y);
     }
     // 가드레일: 벽에 수직인 속도만 튕기고, 나머지는 벽을 따라 미끄러진다
-    const wall = q.off ? !k.air || k.y < 1 : (!k.air || Math.abs(k.y - q.y) < 2.5);
+    const over = q.off ? k.y - q.ny : k.y - q.y;
+    const wall = W.tall ? !k.air || (over > -2.5 && over < 16) : q.off ? !k.air || k.y < 1 : (!k.air || Math.abs(over) < 2.5);
     if (wall && q.excess > 0) {
         const dx = k.x - q.cx, dz = k.z - q.cz, d = Math.hypot(dx, dz) || 1;
         k.x = q.cx + dx / d * q.lim;
@@ -184,7 +185,7 @@ function sub(k, inp, gas, dt, W, ev) {
     // 장식 기둥
     for (const p of W.pillars) {
         const R = p.r + 1.7, dx = k.x - p.x, dz = k.z - p.z, d = Math.hypot(dx, dz);
-        if (d < R && d > 0.01 && k.y < p.h) { k.x = p.x + dx / d * R; k.z = p.z + dz / d * R; hit(k, -dx / d, -dz / d, ev); }
+        if (d < R && d > 0.01 && k.y < p.h && !(k.y < p.y0)) { k.x = p.x + dx / d * R; k.z = p.z + dz / d * R; hit(k, -dx / d, -dz / d, ev); }
     }
 
     /* ── 7. 높이·점프 ── */
@@ -210,7 +211,7 @@ function sub(k, inp, gas, dt, W, ev) {
             if (impact > 32) k.s *= 0.94;
         }
     }
-    if (k.y < -6) respawn(k, ev);
+    if (k.y < -6 || (W.tall && q.off && k.air && k.y < q.ny - 7)) respawn(k, ev);
 
     if (!k.air && !q.off && q.excess < -1.5) {
         k.safeT -= dt;

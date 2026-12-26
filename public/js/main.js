@@ -3,9 +3,10 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { store, settings, saveSettings } from './store.js';
 import { backend } from './backend.js';
-import { MAPS, MAP_IDS } from './maps.js';
+import { MAPS, MAP_IDS, trackShape } from './maps.js';
 import { CARS, CAR_IDS, PAINTS, UPGRADES, STAT_LABELS, carRadar, carScore, upCost, paintColor, setCarEnv } from './cars.js';
-import { CHARS, CHAR_IDS } from './characters.js';
+import { CHARS, CHAR_IDS, setCharEnv } from './characters.js';
+import { setWorldEnv } from './world.js';
 import { createLobby } from './lobby.js';
 import { Race, fmt, drawTrack } from './race.js';
 import { LEVELS } from './ai.js';
@@ -73,27 +74,12 @@ function refresh() {
     lobby.setCar(p.car, paintColor(p.car, p.paint), p.char);
     $('b-login').textContent = backend.guest ? '로그인' : backend.admin ? '관리자' : '내 계정';
 }
-const outline = {};
-function mapPoints(id) {
-    if (outline[id]) return outline[id];
-    const L = MAPS[id].layout;
-    if (L.fn) return (outline[id] = Array.from({ length: 160 }, (_, i) => L.fn(i / 160 * Math.PI * 2)));
-    // 꼭짓점을 곡률 반경만큼 둥글게
-    const V = L.verts, out = [];
-    V.forEach((p, i) => {
-        const a = V[(i - 1 + V.length) % V.length], b = V[(i + 1) % V.length], r = p[2] || 0;
-        const cut = q => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]), t = Math.min(0.5, r / d); return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; };
-        const s = cut(a), e = cut(b);
-        for (let k = 0; k <= 6; k++) { const t = k / 6, m = (x, y, z) => (1 - t) ** 2 * x + 2 * (1 - t) * t * y + t * t * z; out.push([m(s[0], p[0], e[0]), m(s[1], p[1], e[1])]); }
-    });
-    return (outline[id] = out);
-}
 function mapThumb(cv, id) {
     const m = MAPS[id], g = cv.getContext('2d', { willReadFrequently: true }), w = cv.width, h = cv.height;
     const gr = g.createLinearGradient(0, 0, 0, h);
     gr.addColorStop(0, css(m.skyTop)); gr.addColorStop(0.3, css(m.sky)); gr.addColorStop(0.42, css(m.horizon)); gr.addColorStop(0.43, css(m.ground)); gr.addColorStop(1, css(m.groundDot));
     g.fillStyle = gr; g.fillRect(0, 0, w, h);
-    drawTrack(g, mapPoints(id), w, h, h * 0.13, m.dark ? '#fff' : css(m.road), h * 0.055);
+    drawTrack(g, trackShape(id), w, h, h * 0.13, m.dark ? '#fff' : css(m.road), h * 0.05);
 }
 
 /* ───────── 창 ───────── */
@@ -123,7 +109,7 @@ function close() {
 }
 const render = () => VIEWS[panel] && VIEWS[panel]();
 const thumbs = () => body.querySelectorAll('canvas[data-map]').forEach(c => mapThumb(c, c.dataset.map));
-const mapCard = (id, on) => `<button class="mapc ${on ? 'on' : ''}" data-act="map:${id}"><canvas width="320" height="180" data-map="${id}"></canvas><div><b>${MAPS[id].name}</b><p>${MAPS[id].desc}</p><span><i class="stars">${'★'.repeat(MAPS[id].level)}${'☆'.repeat(5 - MAPS[id].level)}</i><em>${fmt(backend.profile.records[id])}</em></span></div></button>`;
+const mapCard = (id, on) => `<button class="mapc ${on ? 'on' : ''}" data-act="map:${id}"><canvas width="320" height="180" data-map="${id}"></canvas><div><b>${MAPS[id].name}</b><p>${MAPS[id].desc}</p>${trackShape(id).forks.length ? `<u><i></i>지름길 ${trackShape(id).forks.length}곳</u>` : ''}<span><i class="stars">${'★'.repeat(MAPS[id].level)}${'☆'.repeat(5 - MAPS[id].level)}</i><em>${fmt(backend.profile.records[id])}</em></span></div></button>`;
 
 const VIEWS = {
     play() {
@@ -488,7 +474,8 @@ async function boot() {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.NoToneMapping;
     const pm = new THREE.PMREMGenerator(renderer);
-    setCarEnv(pm.fromScene(new RoomEnvironment(), 0.04).texture);
+    const env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    setCarEnv(env); setCharEnv(env); setWorldEnv(env);
     lobby = createLobby();
     applyQuality();
     addEventListener('resize', resize);

@@ -1,7 +1,7 @@
 // 레이스 한 판: 카운트다운 → 주행 → 완주. 화면(HUD)과 입력을 물리에 연결한다
 import * as THREE from 'three';
 import { createWorld, disposeTree, ParticleSystem, makeNameLabel } from './world.js';
-import { MAPS } from './maps.js';
+import { MAPS, trackShape } from './maps.js';
 import { CARS, buildCar, carStats, paintColor } from './cars.js';
 import { createKart, stepKart, slipOf, wrap, collide, startBoost, respawn, KMH } from './physics.js';
 import { AiField } from './ai.js';
@@ -154,7 +154,7 @@ export class Race {
         else if (e === 'bump') { SFX.hit(); this.shake = 0.35; this.burst(k.x, k.y + 0.8, k.z, [1, 1, 0.7], 6, 0.2); }
         else if (e === 'boost') { SFX.boost(); this.shake = 0.3; }
         else if (e === 'inst') SFX.pad();
-        else if (e === 'charge') { SFX.click(); this.toast('부스터 충전 완료!'); }
+        else if (e === 'charge') { SFX.charge(); this.toast('부스터 충전 완료!'); }
         else if (e === 'jump') SFX.jump();
         else if (e === 'land') { SFX.land(v / 60); this.shake = Math.min(0.6, v / 60); for (let i = 0; i < 10; i++) { const a = Math.random() * 6.28; this.smoke.emit(k.x + Math.cos(a), k.y + 0.3, k.z + Math.sin(a), Math.cos(a) * 0.18, 0.06, Math.sin(a) * 0.18, 30, 2.2, 0.85, 0.82, 0.78, 0.45, 2, 0); } }
         else if (e === 'respawn') { this.toast('트랙으로 복귀합니다'); this.snapCamera(); this.skid.lift(); }
@@ -195,9 +195,12 @@ export class Race {
         const k = this.kart, F = this.world.frames;
         this.stuckT = this.next !== this.stuckAt || inp.brake || !inp.gas || k.air || Math.abs(k.s) > 14 ? 0 : (this.stuckT || 0) + dt;
         this.stuckAt = this.next;
-        if (this.stuckT < 3.5 && this.wrong < 4) return;
+        // 높은 길에서 떨어져 엉뚱한 층을 달리고 있으면 마지막 위치로
+        const off = k.q && !k.q.off && !k.air ? (Math.round(k.q.R.frames[k.q.i].map) - this.next + F.length * 2) % F.length : 0;
+        this.lostT = off > 34 && off < F.length - 34 ? (this.lostT || 0) + dt : 0;
+        if (this.stuckT < 3.5 && this.wrong < 4 && this.lostT < 2.2) return;
         const f = F[(this.next - 1 + F.length) % F.length];
-        this.stuckT = this.wrong = 0;
+        this.stuckT = this.wrong = this.lostT = 0;
         k.safe = { x: f.x, y: f.y, z: f.z, angle: Math.atan2(f.tx, f.tz) };
         respawn(k, (e, v) => this.event(e, v));
     }
@@ -211,6 +214,8 @@ export class Race {
                 this.next = (pr + 1) % n;
                 if (pr > n * 0.4 && pr < n * 0.8) this.mid = true;
                 if (this.mid && pr >= n - 30) this.ready = true;
+                const g = this.world.gates[this.gate || 0];               // 체크포인트 관문
+                if (g !== undefined && pr >= g && pr < g + 40) { this.gate = (this.gate || 0) + 1; SFX.check(this.gate); this.toast(`체크포인트 ${this.gate}/${this.world.gates.length}  ${fmt(this.elapsed * 1000 - this.lapStart)}`); }
             }
             const f = F[pr];
             const back = Math.sin(k.dir) * f.tx + Math.cos(k.dir) * f.tz < -0.35 && k.s > 8;
@@ -222,6 +227,7 @@ export class Race {
         if (!this.ready || !(a < 0 && b >= 0) || lat > this.world.width + 4 || Math.abs(k.y - f0.y) > 8) return;
         const t = (this.elapsed - dt * (b / ((b - a) || 1))) * 1000;      // 프레임 사이 통과 시각을 보간
         this.ready = this.mid = false;
+        this.gate = 0;
         this.next = 1;
         const lapTime = t - this.lapStart;
         this.lapStart = t;
@@ -260,6 +266,7 @@ export class Race {
             const p = a.pose;
             a.mesh.position.set(p.x, a.y, p.z);
             a.mesh.rotation.y = p.yaw;
+            a.mesh.rotation.z += ((a.air ? 0 : -Math.atan(p.tilt)) - a.mesh.rotation.z) * Math.min(1, dt * 9);
             a.mesh.rotation.x += ((a.air ? -a.vy : -(a.rise || 0)) / Math.max(20, a.v) * 0.8 - a.mesh.rotation.x) * Math.min(1, dt * 9);
             a.mesh.userData.animate(dt, { speed: a.v, steer: a.drift ? -Math.sign(a.slip) * 0.3 : a.slip * 0.8, roll: a.slip * 0.12, pitch: 0, brake: a.mis > 0, boost: a.boost > 0 });
             if (a.drift && Math.random() < dt * 30) this.tireSmoke(p.x, a.y, p.z, p.yaw, 0.25);
@@ -322,6 +329,10 @@ export class Race {
         this.car.rotation.y = k.yaw;
         const climb = k.air ? -Math.atan2(k.vy, Math.max(25, Math.abs(k.s))) * 0.7 : -Math.atan2(k.rise, Math.max(14, Math.abs(k.s)));
         this.car.rotation.x += (climb - this.car.rotation.x) * Math.min(1, dt * (k.air ? 4 : 14));
+        // 뱅크 도로에서는 차체도 노면을 따라 기운다
+        const f = k.q && !k.q.off && !k.air ? k.q.R.frames[k.q.i] : null;
+        const tilt = f ? -Math.atan(f.b) * (Math.sin(k.yaw) * f.tx + Math.cos(k.yaw) * f.tz) : 0;
+        this.car.rotation.z += (tilt - this.car.rotation.z) * Math.min(1, dt * 9);
         this.braking = !!inp.brake && k.s > 1;
         u.animate(dt, {
             speed: k.s, locked: k.drifting,
@@ -395,7 +406,9 @@ export class Race {
         const base = document.createElement('canvas');
         base.width = base.height = S * d;
         const g = base.getContext('2d', { willReadFrequently: true });
-        this.mm = drawTrack(g, this.world.frames.map(f => [f.x, f.z]), S * d, S * d, 14 * d, '#e8ecff', 6 * d);
+        this.mm = drawTrack(g, trackShape(this.map), S * d, S * d, 14 * d, '#e8ecff', 5.4 * d);
+        const cuts = trackShape(this.map).forks.length;
+        $('mm-key').innerHTML = cuts ? `<i></i>지름길 ${cuts}곳` : '';
         this.mmBase = base; this.mmD = d;
     }
     drawHud(force) {
@@ -435,19 +448,33 @@ export class Race {
     }
 }
 
-/* 트랙 모양 그리기 (미니맵·맵 카드 공용). 월드 좌표 → 캔버스 좌표 함수를 돌려준다 */
-export function drawTrack(g, pts, w, h, pad, color, width) {
+/* 트랙 모양 그리기 (미니맵·맵 카드 공용). 높은 도로일수록 나중에 그려 겹친 층이 보이고, 지름길은 노란 점선.
+   월드 좌표 → 캔버스 좌표 함수를 돌려준다 */
+export const CUT_COLOR = '#ffd21f';
+export function drawTrack(g, shape, w, h, pad, color, width) {
+    const pts = shape.main, all = pts.concat(...shape.forks.map(f => f.pts)), n = pts.length;
     let a = 1e9, b = -1e9, c = 1e9, d = -1e9;
-    pts.forEach(p => { a = Math.min(a, p[0]); b = Math.max(b, p[0]); c = Math.min(c, p[1]); d = Math.max(d, p[1]); });
+    all.forEach(p => { a = Math.min(a, p[0]); b = Math.max(b, p[0]); c = Math.min(c, p[1]); d = Math.max(d, p[1]); });
     const s = Math.min((w - pad * 2) / (b - a), (h - pad * 2) / (d - c)), ox = (w - (b - a) * s) / 2, oz = (h - (d - c) * s) / 2;
     const to = (x, z) => [w - (ox + (x - a) * s), h - (oz + (z - c) * s)];
+    const path = (P, closed) => { g.beginPath(); P.forEach((p, i) => { const q = to(p[0], p[1]); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); }); if (closed) g.closePath(); };
+    const stroke = (col, lw) => { g.strokeStyle = col; g.lineWidth = lw; g.stroke(); };
+    g.save();
     g.lineJoin = g.lineCap = 'round';
-    [['rgba(12,6,34,.6)', width * 1.9], [color, width]].forEach(([col, lw]) => {
-        g.beginPath();
-        pts.forEach((p, i) => { const q = to(p[0], p[1]); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); });
-        g.closePath(); g.strokeStyle = col; g.lineWidth = lw; g.stroke();
+    path(pts, true); stroke('rgba(12,6,34,.65)', width * 1.9); stroke(color, width);
+    // 입체 교차: 위층 구간만 테두리를 다시 둘러 위로 지나가는 것처럼 보이게
+    for (let i = 0; i < n; i += 2) {
+        const p = pts[i];
+        if (!pts.some((q, j) => Math.min(Math.abs(j - i), n - Math.abs(j - i)) > 12 && p[2] - q[2] > 7 && Math.hypot(q[0] - p[0], q[1] - p[1]) < 14)) continue;
+        const seg = [-3, -2, -1, 0, 1, 2, 3].map(k => pts[(i + k + n) % n]);
+        g.lineCap = 'butt'; path(seg); stroke('rgba(12,6,34,.8)', width * 1.9); g.lineCap = 'round'; path(seg); stroke(color, width);
+    }
+    shape.forks.forEach(f => {
+        path(f.pts); stroke('rgba(12,6,34,.75)', width * 1.25);
+        g.setLineDash([width * 0.9, width * 0.95]); path(f.pts); stroke(CUT_COLOR, width * 0.62); g.setLineDash([]);
     });
     const q = to(pts[0][0], pts[0][1]);
     g.beginPath(); g.arc(q[0], q[1], width * 0.95, 0, 7); g.fillStyle = '#ff4d6d'; g.fill();
+    g.restore();
     return to;
 }

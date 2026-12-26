@@ -27,7 +27,7 @@ export function tgFillet(verts, closed, arcStep) {
         const P = verts[i];
         const isEnd = !closed && (i === 0 || i === n - 1);
         const r = P[2] || 0;
-        if (isEnd || r <= 0) { out.push({ x: P[0], z: P[1] }); continue; }
+        if (isEnd || r <= 0) { out.push({ x: P[0], z: P[1], key: i }); continue; }
         const A0 = get(i - 1), B0 = get(i + 1);
         let d1x = P[0] - A0[0], d1z = P[1] - A0[1];
         const l1 = Math.hypot(d1x, d1z); d1x /= l1; d1z /= l1;
@@ -36,7 +36,7 @@ export function tgFillet(verts, closed, arcStep) {
         const cross = d1x * d2z - d1z * d2x;
         const dot = d1x * d2x + d1z * d2z;
         const turn = Math.atan2(Math.abs(cross), dot);
-        if (turn < 0.02) { out.push({ x: P[0], z: P[1] }); continue; }
+        if (turn < 0.02) { out.push({ x: P[0], z: P[1], key: i }); continue; }
         const t = r * Math.tan(turn / 2);
         const ax = P[0] - d1x * t, az = P[1] - d1z * t;
         const s = cross > 0 ? 1 : -1;
@@ -47,7 +47,7 @@ export function tgFillet(verts, closed, arcStep) {
         for (let k = 0; k <= m; k++) {
             const phi = s * turn * k / m;
             const c = Math.cos(phi), sn = Math.sin(phi);
-            out.push({ x: cx + rx * c - rz * sn, z: cz + rx * sn + rz * c });
+            out.push({ x: cx + rx * c - rz * sn, z: cz + rx * sn + rz * c, key: k === m >> 1 ? i : undefined });
         }
     }
     return out;
@@ -82,15 +82,16 @@ function tgFrames(pts, closed) {
         let tx = b.x - a.x, tz = b.z - a.z;
         const l = Math.hypot(tx, tz) || 1;
         tx /= l; tz /= l;
-        return { x: p.x, z: p.z, y: 0, by: 0, tx, tz, nx: -tz, nz: tx, map: i };
+        return { x: p.x, z: p.z, y: 0, by: 0, b: 0, w: 0, tx, tz, nx: -tz, nz: tx, map: i };
     });
 }
 
-export function tgNearest(frames, x, z) {
+/* y 를 주면 위아래로 겹친 도로 중 그 높이의 것을 고른다 */
+export function tgNearest(frames, x, z, y) {
     let best = 0, bd = Infinity;
     for (let i = 0; i < frames.length; i++) {
-        const dx = frames[i].x - x, dz = frames[i].z - z;
-        const d = dx * dx + dz * dz;
+        const dx = frames[i].x - x, dz = frames[i].z - z, dy = y === undefined ? 0 : (frames[i].by - y) * 6;
+        const d = dx * dx + dz * dz + dy * dy;
         if (d < bd) { bd = d; best = i; }
     }
     return best;
@@ -98,11 +99,52 @@ export function tgNearest(frames, x, z) {
 
 function tgSmooth(t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
 
+/* 키(i, v) 사이를 출렁임 없이 매끄럽게 잇는다 (단조 3차 에르미트 스플라인) */
+function tgProfile(keys, n, closed) {
+    let K = keys.slice().sort((a, b) => a.i - b.i).filter((k, i, a) => !i || k.i - a[i - 1].i > 0.5);
+    if (K.length < 2) return Array(n).fill(K[0].v);
+    if (closed) K = [...K.slice(-2).map(k => ({ i: k.i - n, v: k.v })), ...K, ...K.slice(0, 2).map(k => ({ i: k.i + n, v: k.v }))];
+    const d = K.slice(1).map((k, i) => (k.v - K[i].v) / (k.i - K[i].i));
+    const m = K.map((_, i) => { const a = d[i - 1], b = d[i]; return a === undefined || b === undefined || a * b <= 0 ? 0 : 2 * a * b / (a + b); });
+    const out = [];
+    for (let i = 0, k = 0; i < n; i++) {
+        while (k < K.length - 2 && i > K[k + 1].i) k++;
+        const h = K[k + 1].i - K[k].i, t = Math.max(0, Math.min(1, (i - K[k].i) / h)), t2 = t * t, t3 = t2 * t;
+        out.push((2 * t3 - 3 * t2 + 1) * K[k].v + (t3 - 2 * t2 + t) * h * m[k] + (3 * t2 - 2 * t3) * K[k + 1].v + (t3 - t2) * h * m[k + 1]);
+    }
+    return out;
+}
+/* 꼭짓점이 도로의 몇 번째 프레임에 놓이는지 */
+function tgKeys(dense, closed, n) {
+    const P = closed ? [...dense, dense[0]] : dense, at = [];
+    let L = 0;
+    P.forEach((p, i) => { if (i) L += Math.hypot(p.x - P[i - 1].x, p.z - P[i - 1].z); if (p.key !== undefined && i < dense.length) at[p.key] = L; });
+    return at.map(v => v / L * (closed ? n : n - 1));
+}
+/* 커브 안쪽을 낮추는 뱅크. 갈림길·점프대·출발선 근처는 평평하게 둔다 */
+function tgBank(roads, layout) {
+    const R = roads[0], F = R.frames, n = R.n, flat = new Uint8Array(n), idx = i => (i % n + n) % n;
+    const mark = (i, r) => { for (let k = -r; k <= r; k++) flat[idx(i + k)] = 1; };
+    mark(0, 7);
+    R.ramps.forEach(r => { for (let k = -3; k <= r.len + 14; k++) flat[idx(r.a + k)] = 1; });
+    (layout.smallRamps || []).forEach(s => { mark(tgNearest(F, s.at[0], s.at[1]), 7); mark(tgNearest(F, s.aim[0], s.aim[1]), 5); });
+    roads.slice(1).forEach(B => B.frames.forEach(g => F.forEach((f, i) => { if (Math.abs(f.y - g.y) < 6 && (f.x - g.x) ** 2 + (f.z - g.z) ** 2 < (f.w + g.w + 4) ** 2) flat[i] = 1; })));
+    const near = Array.from({ length: n }, (_, i) => { for (let k = 0; k < 10; k++) if (flat[idx(i + k)] || flat[idx(i - k)]) return k / 10; return 1; });
+    let b = F.map((f, i) => {
+        const p = F[idx(i - 2)], q = F[idx(i + 2)], c = (p.tx * q.tz - p.tz * q.tx) / (4 * TRACK_SPACING);
+        return -Math.sign(c) * Math.min(0.13, Math.max(0, Math.abs(c) - 0.003) * 7.5);
+    });
+    for (let r = 0; r < 3; r++) b = b.map((_, i) => { let s = 0; for (let k = -3; k <= 3; k++) s += b[idx(i + k)]; return s / 7; });
+    F.forEach((f, i) => { f.b = b[i] * tgSmooth(near[i]); const up = Math.abs(f.b) * f.w; f.y += up; f.by += up; });
+}
+
 /* layout → 도로 목록(roads[0] = 메인 순환 도로, 나머지 = 분기/지름길) */
 export function tgBuild(layout, defW) {
     const W = layout.W || defW;
     let dense;
-    if (layout.fn) {
+    const K = layout.scale || 1;
+    if (layout.path) dense = tgFillet(layout.path.map(p => [p[0] * K, p[1] * K, (p[2] || 0) * K]), true, 3);
+    else if (layout.fn) {
         dense = [];
         for (let k = 0; k < 900; k++) {
             const p = layout.fn(k / 900 * Math.PI * 2);
@@ -115,6 +157,12 @@ export function tgBuild(layout, defW) {
     const n = pts.length;
     const main = { id: 0, kind: 'main', closed: true, w: W, n, frames: tgFrames(pts, true), ramps: [] };
 
+    main.frames.forEach(f => { f.w = W; });
+    if (layout.path) {
+        const at = tgKeys(dense, true, n);
+        const h = tgProfile(at.map((i, q) => ({ i, v: layout.path[q][3] || 0 })), n, true), w = tgProfile(at.map((i, q) => ({ i, v: layout.path[q][4] || W })), n, true);
+        main.frames.forEach((f, i) => { f.y = f.by = h[i]; f.w = w[i]; });
+    }
     // 언덕 (위치 키 → 부드럽게 보간)
     if (layout.hkeys && layout.hkeys.length) {
         const keys = layout.hkeys.map(k => ({ i: tgNearest(main.frames, k[0], k[1]), h: k[2] })).sort((a, b) => a.i - b.i);
@@ -135,7 +183,7 @@ export function tgBuild(layout, defW) {
     }
     // 도로 전체를 가로지르는 점프대
     (layout.ramps || []).forEach(r => {
-        const a = tgNearest(main.frames, r.at[0], r.at[1]);
+        const a = tgNearest(main.frames, r.at[0] * K, r.at[1] * K, r.at[2]);
         main.ramps.push({ a, len: r.len, h: r.h });
         for (let k = 0; k <= r.len; k++) {
             const f = main.frames[(a + k) % n];
@@ -144,8 +192,29 @@ export function tgBuild(layout, defW) {
     });
 
     const roads = [main];
-    (layout.branches || []).forEach((bs, bi) => roads.push(tgBranch(bs, main, W, bi + 1)));
+    (layout.branches || []).forEach((bs, bi) => roads.push(layout.path ? tgFork(bs, main, W, bi + 1, K) : tgBranch(bs, main, W, bi + 1)));
+    tgBank(roads, layout);
     return { roads, W };
+}
+
+/* 경로형 맵의 갈림길: 본도로와 겹치는 양 끝은 본도로 높이를 그대로 따르고 가운데만 따로 오르내린다. verts: [x, z, r, 높이] */
+function tgFork(bs, main, W, id, K) {
+    const V = bs.verts, dense = tgFillet(V.map(p => [p[0] * K, p[1] * K, (p[2] || 0) * K]), false, 3);
+    const frames = tgFrames(tgResample(dense, false, TRACK_SPACING), false), n = frames.length, w = bs.w || W, F = main.frames, nm = main.n;
+    const a = tgNearest(F, frames[0].x, frames[0].z, V[0][3]), b = tgNearest(F, frames[n - 1].x, frames[n - 1].z, V[V.length - 1][3]), d = (b - a + nm) % nm;
+    const on = (f, from, dir) => {                                       // 본도로 위에 있는 동안의 높이
+        let best = null;
+        for (let k = -6; k <= n + 12; k++) { const g = F[((from + dir * k) % nm + nm) % nm], q = (g.x - f.x) ** 2 + (g.z - f.z) ** 2; if (!best || q < best.q) best = { q, y: g.by, w: g.w }; }
+        return Math.sqrt(best.q) < best.w + w * 0.5 ? best.y : null;
+    };
+    let i0 = 0, i1 = n - 1;
+    for (let i = 0, y; i < n && (y = on(frames[i], a, 1)) !== null; i++) { frames[i].y = y; i0 = i; }
+    for (let i = n - 1, y; i > i0 && (y = on(frames[i], b, -1)) !== null; i--) { frames[i].y = y; i1 = i; }
+    const at = tgKeys(dense, false, n), keys = [{ i: i0, v: frames[i0].y }, { i: i1, v: frames[i1].y }];
+    V.forEach((p, q) => { if (q && q < V.length - 1 && p[3] !== undefined && at[q] > i0 + 2 && at[q] < i1 - 2) keys.push({ i: at[q], v: p[3] }); });
+    const prof = i1 > i0 ? tgProfile(keys, n, false) : null;
+    frames.forEach((f, i) => { if (prof && i > i0 && i < i1) f.y = prof[i]; f.by = f.y; f.w = w; f.map = (a + d * i / (n - 1)) % nm; });
+    return { id, kind: bs.kind || 'split', closed: false, w, n, frames, a, b, d, len: (n - 1) * TRACK_SPACING, spec: bs };
 }
 
 function tgBranch(bs, main, W, id) {
@@ -167,7 +236,7 @@ function tgBranch(bs, main, W, id) {
         const v = acc[i] / total;
         let h = ha + (hb - ha) * tgSmooth(v);
         if (kind === 'upper') h += (bs.lift || 10);   // 내려오는 경사 없이 높이를 유지 → 끝에서 그대로 끊김
-        f.y = h; f.by = h;
+        f.y = h; f.by = h; f.w = bs.w || W;
         f.map = (a + d * v) % nm;
     });
     return { id, kind, closed: false, w: bs.w || W, n, frames, a, b, d, len: total, spec: bs };
