@@ -388,7 +388,7 @@ export class Race {
             }
             if (k.boostT > 0) this.car.userData.flameAt.forEach(([x, , z]) => {
                 const s = Math.sin(k.yaw), c = Math.cos(k.yaw);
-                this.spark.emit(k.x + x * c + z * s, k.y + 0.6, k.z - x * s + z * c, -s * 0.3, 0.02, -c * 0.3, 10, 0.7, 0.35, 0.6, 1, 0.45, -0.5, 0);
+                this.spark.emit(k.x + x * c + z * s, k.y + 0.6, k.z - x * s + z * c, -s * 0.3, 0.02, -c * 0.3, 10, 0.7, ...(this.car.userData.hover ? [0.6, 0.25, 1] : [0.35, 0.6, 1]), 0.45, -0.5, 0);
             });
         }
         this.smoke.update(f); this.spark.update(f);

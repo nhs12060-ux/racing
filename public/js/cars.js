@@ -27,7 +27,7 @@ export const CARS = {
     12: car('FX 포뮬러', '바닥에 붙어 달리는 네온 F1', 0x1450e6, 2500, { top: 74, acc: 56, boostTop: 114, boostAcc: 166, boostS: 2.1, grip: 75, turn: 2.4, drift: 3.75, gauge: 57, weight: 0.8 }),
     13: car('KX 블루스톰', '네온 휠을 단 레이싱 카트', 0x1450e6, 0, { top: 64, acc: 45, boostTop: 101, boostAcc: 134, boostS: 2.0, grip: 63, turn: 2.2, drift: 3.5, gauge: 52, weight: 0.95 }),
     14: car('KX 블루스톰 GT', '네온 휠을 단 최고급 슈퍼카', 0x1450e6, 3200, { top: 75, acc: 57, boostTop: 115, boostAcc: 170, boostS: 2.25, grip: 75, turn: 2.4, drift: 4.0, gauge: 61, weight: 1.2 }),
-    15: car('비도', '검을 타고 바닥 위를 나는 탈것', 0x1450e6, 1000, { top: 67, acc: 50, boostTop: 105, boostAcc: 150, boostS: 2.2, grip: 67, turn: 2.35, drift: 3.8, gauge: 58, weight: 0.75 })
+    15: car('비도', '보랏빛 불꽃을 두른 마검을 타고 난다', 0x8a2be2, 1000, { top: 67, acc: 50, boostTop: 105, boostAcc: 150, boostS: 2.2, grip: 67, turn: 2.35, drift: 3.8, gauge: 58, weight: 0.75 })
 };
 export const CAR_IDS = Object.keys(CARS).map(Number).sort((a, b) => CARS[a].price - CARS[b].price || (b === 13) - (a === 13) || a - b);   // 블루스톰 먼저, 그다음 가격순
 export const STAT_LABELS = ['최고속도', '가속', '코너링', '드리프트', '부스터', '무게'];
@@ -133,8 +133,9 @@ const M = {
     ring: () => mat('ring', () => new THREE.MeshBasicMaterial({ color: 0x22b4ff })),
     yellow: () => std('yellow', 0xffc21a, 0.1, 0.38),
     panel: () => std('panel', 0xeceffa, 0.08, 0.36),
-    edge: () => mat('edge', () => new THREE.MeshBasicMaterial({ color: 0x9be4ff })),
-    aura: () => mat('aura', () => new THREE.MeshBasicMaterial({ color: 0x2f8dff, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false })),
+    obsidian: () => std('obsidian', 0x2b2536, 0.45, 0.42),
+    iron: () => std('iron', 0x6d6288, 0.6, 0.34),
+    gem: () => std('gem', 0xff1f4f, 0.1, 0.12, { emissive: 0xff0f45, emissiveIntensity: 0.65 }),
     amber: () => mat('amber', () => new THREE.MeshBasicMaterial({ color: 0xffa726 }))
 };
 
@@ -306,6 +307,40 @@ const pipes = (b, xs, y, z, r = 0.075) => xs.forEach(x => { b.cyl(M.chrome(), r,
 function wing(b, paint, w, y, z, h, chord = 0.5) {
     b.add(paint, loft([[z + chord / 2, w, y - 0.03, y + 0.03, 1], [z, w, y - 0.05, y + 0.05, 1], [z - chord / 2, w, y + 0.05, y + 0.09, 1]], 6, 3));
     b.both(s => { b.box(M.dark(), 0.07, h, 0.2, s * w * 0.55, y - h / 2, z + 0.03, 0.15); b.box(paint, 0.05, 0.34, chord + 0.12, s * w, y + 0.02, z); });
+}
+
+/* ── 마검 부품 ── */
+/* 두 꺾은선 A·B([x, y, z] 목록) 사이를 잇는 각진 면. 위아래로 똑같이 만든다. s: 좌우 */
+function strip(b, m, A, B, s) {
+    const pos = [], tri = (p, q, r, u) => (u * s > 0 ? [p, r, q] : [p, q, r]).forEach(v => pos.push(v[0] * s, v[1] * u, v[2]));
+    [1, -1].forEach(u => { for (let i = 0; i < A.length - 1; i++) { tri(A[i], B[i], A[i + 1], u); tri(A[i + 1], B[i], B[i + 1], u); } });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    b.add(m, g);
+}
+/* 뿌리와 끝이 뾰족한 휘어진 불꽃 한 가닥 */
+function tongue(b, m, pts, w, s) {
+    const c = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(p[0] * s, p[1], p[2]))), n = 16, pos = [], L = [];
+    for (let i = 0; i <= n; i++) { const t = i / n, p = c.getPoint(t), d = c.getTangent(t), h = w * Math.pow(Math.sin(PI * Math.pow(t, 0.6)), 0.8) * 0.5, q = Math.hypot(d.x, d.z) || 1; L.push([[p.x - d.z / q * h, p.y + h * 0.5, p.z + d.x / q * h], [p.x + d.z / q * h, p.y - h * 0.5, p.z - d.x / q * h]]); }
+    for (let i = 0; i < n; i++) [L[i][0], L[i + 1][0], L[i][1], L[i][1], L[i + 1][0], L[i + 1][1]].forEach(v => pos.push(...v));
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    b.add(m, g);
+}
+/* 칼날 빛과 불꽃은 고른 도색을 따라간다 */
+const glowEdge = tint => new THREE.MeshBasicMaterial({ color: new THREE.Color(tint).lerp(new THREE.Color(0xffffff), 0.55) });
+function fireMat(tint) {
+    const time = { value: 0 }, m = new THREE.MeshBasicMaterial({ color: tint, transparent: true, opacity: 0.62, depthWrite: false, side: THREE.DoubleSide });
+    m.onBeforeCompile = s => {
+        s.uniforms.uFire = time;
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uFire;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat loose = smoothstep(0.2, 0.75, abs(position.x));\ntransformed.x += sin(position.z * 5.0 + uFire * 9.0) * 0.07 * loose;\ntransformed.y += sin(position.z * 4.0 + uFire * 7.0 + position.x * 3.0) * 0.06 * loose;');
+    };
+    m.customProgramCacheKey = () => 'fire';
+    m.onBeforeRender = () => { time.value = performance.now() / 1000 % 1000; };
+    return m;
 }
 
 /* 종류별 차체. 반환: 바퀴 위치 등 */
@@ -671,33 +706,68 @@ const MODELS = {
         b.both(s => b.bar(D, 0.05, [s * 0.75, 1.0, -2.0], [s * 0.82, 1.4, -2.24]));
         return { wheels: [[1.03, 1.55, 0.48, 0.4], [1.01, -1.45, 0.54, 0.5]], style: 'neon', flame: [[0, 0.56, -2.6]] };
     },
-    15(b, paint, tail) {                                      // 비도: 타고 나는 검. 칼끝이 앞(+z), 넓은 면이 위
-        const H = 0.78, W = M.panel(), Y = M.yellow(), D = M.dark(), K = M.black(), C = M.ring(), E = M.edge();
-        const at = pts => pts.map(([x, y, z]) => [x, y + H, z]), two = pts => at(pts.flatMap(([x, y, z]) => [[x, y, z], [x, -y, z]]));
-        // 칼날: 빛나는 날 + 파란 심 + 가운데 능선
-        b.center(E, two([[0, 0.012, 3.3], [0.5, 0.012, 2.3], [0.52, 0.012, 1.2], [0.44, 0.012, -0.6], [0, 0.05, 2.6], [0, 0.05, -0.6]]));
-        b.center(paint, two([[0, 0.06, 2.9], [0.3, 0.055, 2.15], [0.33, 0.055, 1.2], [0.28, 0.055, -0.6], [0, 0.085, 2.1], [0, 0.085, -0.6]]));
-        b.center(M.aura(), two([[0, 0.01, 3.55], [0.68, 0.01, 2.35], [0.7, 0.01, 1.2], [0.6, 0.01, -0.6], [0, 0.13, 2.4], [0, 0.13, -0.6]]));
-        // 칼날과 코등이를 잇는 하늘색 비늘
-        b.mirror(E, two([[0.05, 0.12, -0.2], [0.3, 0.1, 0.1], [0.56, 0.04, -0.45], [0.2, 0.14, -0.6]]));
-        // 코등이: 앞뒤로 휜 흰 뿔 + 금장식 + 빛나는 보석
-        b.center(W, two([[0.34, 0.17, -0.48], [0.46, 0.13, -0.8], [0.34, 0.17, -1.14], [0.52, 0.05, -0.8]]));
-        b.mirror(W, two([[0.3, 0.14, -0.5], [0.62, 0.1, -0.42], [0.92, 0.05, -0.5], [0.72, 0.1, -0.78], [0.36, 0.14, -0.85]]));
-        b.mirror(W, two([[0.7, 0.08, -0.46], [0.92, 0.05, -0.5], [1.22, 0.01, 0.02], [0.88, 0.07, -0.68]]));
-        b.mirror(W, two([[0.36, 0.13, -0.85], [0.74, 0.08, -0.76], [1.06, 0.01, -1.42], [0.6, 0.08, -1.12], [0.34, 0.12, -1.1]]));
-        b.mirror(Y, two([[0.24, 0.19, -0.44], [0.44, 0.17, -0.5], [0.8, 0.09, -0.62], [0.42, 0.18, -0.68]]));
-        b.mirror(Y, two([[0.36, 0.18, -0.86], [0.66, 0.1, -0.86], [0.76, 0.06, -1.08], [0.3, 0.18, -1.1]]));
-        [1, -1].forEach(u => { b.cyl(D, 0.3, 0.33, 0.12, 0, H + u * 0.19, -0.8, u < 0 ? PI : 0, 0, 0, 20); b.add(Y, new THREE.TorusGeometry(0.27, 0.045, 8, 24).rotateX(PI / 2), 0, H + u * 0.25, -0.8); b.ball(C, 0.2, 0, H + u * 0.23, -0.8, 1, 0.5, 1); b.ball(E, 0.1, 0, H + u * 0.3, -0.8, 1, 0.45, 1); });
-        b.center(E, two([[0.16, 0.16, -1.14], [0.3, 0.05, -1.2], [0.14, 0.14, -1.42], [0.18, 0.04, -1.45]]));
-        // 손잡이: 검은 가죽 + 파란 마름모 + 금색 칼자루 끝
-        b.cyl(K, 0.14, 0.15, 1.35, 0, H, -2.0, PI / 2, 0, 0, 12);
-        for (let i = 0; i < 5; i++) for (let q = 0; q < 4; q++) { const a = q * PI / 2, z = -1.52 - i * 0.24; b.box(paint, q % 2 ? 0.03 : 0.13, q % 2 ? 0.13 : 0.03, 0.13, Math.sin(a) * 0.142, H + Math.cos(a) * 0.142, z, q % 2 ? PI / 4 : 0, q % 2 ? 0 : PI / 4); }
-        b.center(Y, two([[0.17, 0.17, -2.6], [0.2, 0.2, -2.68], [0.25, 0.22, -2.92], [0.16, 0.16, -3.0]]));
-        b.box(tail, 0.2, 0.2, 0.03, 0, H, -3.0);
-        const k = 0.72;                                       // 검 전체 크기
-        b.parts.forEach(list => list.forEach(g => g.translate(0, -H, 0).scale(k, k, k).translate(0, H, 0)));
-        b.seat = { ...sit(0, H + 0.06 + 0.5 * 0.92, 0.42, 0.92, 'ride'), ry: PI / 2 };   // 옆으로 서서 탄다
-        return { bike: true, hover: true, wheels: [[0.3, 1.1, 0.4, 0.2], [0.3, -1.0, 0.4, 0.2]], style: 'neon', flame: [[0, H, -3.1 * k]] };
+    15(b, paint, tail) {                                      // 비도: 보랏빛 불꽃을 두른 마검. 칼끝이 앞(+z), 넓은 면이 위
+        const H = 0.78, k = 0.72, D = M.obsidian(), I = M.iron(), G = M.gem(), tint = paint.userData.tint, E = glowEdge(tint), FL = fireMat(tint);
+        if (paint.userData.plain) { paint.emissive.set(tint); paint.emissiveIntensity = 0.45; }   // 칼날이 스스로 빛난다
+        const two = pts => pts.flatMap(([x, y, z]) => [[x, y, z], [x, -y, z]]);
+        const slab = (m, pts, s) => b.hull(m, two(pts).map(q => [q[0] * s, q[1], q[2]]));
+        // 칼날(오른쪽 반): 바깥선 → 안쪽선 → 가운데 능선. 끝은 화살촉처럼 벌어지고 옆은 물결친다
+        const outer = [[0, 3.35], [0.2, 2.9], [0.5, 2.12], [0.37, 2.02], [0.35, 1.7], [0.42, 1.2], [0.36, 0.95], [0.42, 0.5], [0.58, 0.18], [0.42, -0.1], [0.36, -0.6]];
+        const inner = [[0, 2.5], [0.03, 2.4], [0.12, 2.05], [0.17, 1.9], [0.15, 1.65], [0.22, 1.2], [0.17, 0.95], [0.24, 0.5], [0.22, 0.2], [0.26, -0.1], [0.26, -0.6]];
+        const line = (L, y) => L.map(([x, z]) => [x, y, z]), inset = outer.map(([x, z], i) => [x + (inner[i][0] - x) * 0.2, 0.024, z + (inner[i][1] - z) * 0.2]);
+        b.both(s => {
+            strip(b, E, line(outer, 0.006), inset, s);
+            strip(b, paint, inset, line(inner, 0.07), s);
+            strip(b, D, line(inner, 0.07), inner.map(([, z]) => [0, 0.1, z]), s);
+            // 칼몸을 타고 오르는 뾰족한 비늘
+            slab(I, [[0.03, 0.1, 1.5], [0.13, 0.09, 0.85], [0.2, 0.08, 0.6], [0.06, 0.12, 0.3]], s);
+            slab(I, [[0.14, 0.09, 0.95], [0.3, 0.06, 0.35], [0.28, 0.1, 0.0], [0.1, 0.13, -0.1]], s);
+            slab(D, [[0.05, 0.12, 0.6], [0.24, 0.12, 0.0], [0.3, 0.14, -0.4], [0.08, 0.17, -0.4]], s);
+            // 어깨 가시
+            slab(I, [[0.22, 0.12, -0.12], [0.44, 0.08, 0.02], [0.78, 0.01, 0.22], [0.56, 0.06, -0.3], [0.25, 0.13, -0.46]], s);
+            slab(D, [[0.24, 0.15, -0.3], [0.52, 0.06, -0.42], [0.72, 0.02, -0.52], [0.3, 0.14, -0.66]], s);
+        });
+        // 코등이: 가운데 마름모 + 양팔. 한쪽은 큰 낫, 한쪽은 십자 가시 (사진처럼 비대칭)
+        b.center(D, two([[0, 0.17, -0.1], [0.32, 0.16, -0.66], [0.2, 0.18, -1.0], [0, 0.14, -1.36]]));
+        b.center(I, two([[0.3, 0.13, -0.72], [0.36, 0.1, -0.86], [0.24, 0.14, -1.06], [0.1, 0.17, -0.9]]));
+        slab(D, [[0.2, 0.14, -0.74], [0.2, 0.14, -1.02], [0.8, 0.07, -0.8], [0.8, 0.07, -0.96]], -1);
+        [[[0.86, 0.004, -0.3], [0.66, 0.08, -0.82], [0.92, 0.08, -0.8]], [[1.42, 0.004, -0.92], [0.82, 0.08, -0.74], [0.82, 0.08, -1.0]], [[0.96, 0.004, -1.5], [0.7, 0.08, -0.9], [0.96, 0.08, -0.92]]].forEach(q => slab(I, [...q, [0.8, 0.11, -0.88]], -1));
+        slab(D, [[0.44, 0.1, -0.86], [0.56, 0.05, -1.28], [0.66, 0.08, -0.9]], -1);
+        slab(D, [[0.2, 0.14, -0.74], [0.2, 0.14, -1.02], [1.08, 0.08, -0.62], [1.04, 0.08, -0.92]], 1);
+        slab(I, [[0.62, 0.1, -0.78], [0.84, 0.05, -0.22], [0.9, 0.1, -0.76]], 1);
+        slab(D, [[0.4, 0.1, -0.88], [0.5, 0.05, -1.24], [0.62, 0.08, -0.92]], 1);
+        const hookOut = [[1.2, 0.004, 0.12], [1.46, 0.004, -0.22], [1.5, 0.004, -0.62], [1.38, 0.004, -1.08], [1.12, 0.004, -1.5], [0.72, 0.004, -1.92]], hookIn = [[1.2, 0.004, 0.12], [1.14, 0.07, -0.25], [1.02, 0.1, -0.62], [1.04, 0.1, -0.96], [0.94, 0.07, -1.4], [0.72, 0.004, -1.92]];
+        const hookMid = hookOut.map((o, i) => o.map((v, q) => v + (hookIn[i][q] - v) * 0.42));
+        strip(b, paint, hookOut, hookMid, 1); strip(b, I, hookMid, hookIn, 1);
+        // 붉은 보석 (위아래)
+        [1, -1].forEach(u => {
+            const jewel = (z, w, l, y) => { b.hull(I, [[w * 1.4, y - 0.05, z], [-w * 1.4, y - 0.05, z], [0, y - 0.05, z + l * 1.3], [0, y - 0.05, z - l * 1.3], [w * 1.2, y, z], [-w * 1.2, y, z], [0, y, z + l * 1.15], [0, y, z - l * 1.15]].map(q => [q[0], q[1] * u, q[2]])); b.hull(G, [[w, y, z], [-w, y, z], [0, y, z + l], [0, y, z - l], [0, y + 0.08, z + l * 0.25], [0, y + 0.08, z - l * 0.25]].map(q => [q[0], q[1] * u, q[2]])); };
+            jewel(-0.42, 0.15, 0.36, 0.2); jewel(-0.99, 0.085, 0.14, 0.2);
+        });
+        // 손잡이: 감은 가죽
+        b.cyl(D, 0.105, 0.12, 1.3, 0, 0, -1.9, PI / 2, 0, 0, 10);
+        for (let i = 0; i < 8; i++) b.cyl(I, 0.128, 0.128, 0.045, 0, 0, -1.4 - i * 0.145, PI / 2 + (i % 2 ? 0.28 : -0.28), 0, 0, 10);
+        b.center(I, two([[0.14, 0.14, -1.24], [0.24, 0.06, -1.3], [0.13, 0.12, -1.42]]));
+        // 칼자루 끝: 가시 왕관 속의 보석 (브레이크를 밟으면 밝아진다)
+        b.center(I, two([[0.1, 0.12, -2.4], [0.24, 0.05, -2.38], [0.15, 0.13, -2.56]]));
+        b.center(D, two([[0.1, 0.1, -2.5], [0.27, 0.05, -2.82], [0.1, 0.12, -2.95], [0, 0.03, -3.38]]));
+        b.mirror(I, two([[0.18, 0.06, -2.66], [0.44, 0.005, -2.68], [0.26, 0.06, -2.88], [0.1, 0.1, -2.8]]));
+        [1, -1].forEach(u => b.hull(tail, [[0.13, 0.1, -2.82], [-0.13, 0.1, -2.82], [0, 0.1, -2.6], [0, 0.1, -3.06], [0, 0.18, -2.82]].map(q => [q[0], q[1] * u, q[2]])));
+        // 늘어진 사슬
+        const chain = (a, z, sag, n) => { for (let i = 0; i <= n; i++) { const t = i / n, at = q => a[q] + (z[q] - a[q]) * t; b.add(I, new THREE.TorusGeometry(0.052, 0.018, 5, 8).scale(1.45, 1, 1), at(0), at(1) - Math.sin(t * PI) * sag, at(2), i % 2 ? PI / 2 : 0, PI / 2 + Math.atan2(a[0] - z[0], z[2] - a[2]), Math.cos(t * PI) * -0.8); } };
+        chain([-0.7, -0.08, -0.9], [-0.06, -0.12, -2.4], 0.5, 18);
+        chain([0.6, -0.08, -0.6], [0.72, -0.46, -1.1], 0.12, 7);
+        // 불꽃: 칼날 옆에서 뒤로 말려 올라가는 혀
+        b.both(s => {
+            tongue(b, FL, [[0.34, 0, 2.3], [0.5, 0.05, 1.95], [0.46, 0.08, 1.6], [0.6, 0.12, 1.35], [0.52, 0.2, 1.1]], 0.2, s);
+            tongue(b, FL, [[0.3, 0, 2.0], [0.62, 0.04, 1.75], [0.62, 0.1, 1.35], [0.85, 0.2, 1.05], [0.74, 0.26, 0.75]], 0.34, s);
+            tongue(b, FL, [[0.36, 0, 1.25], [0.6, -0.04, 0.95], [0.6, 0.02, 0.55], [0.96, 0.08, 0.25], [1.12, 0.2, -0.15]], 0.4, s);
+            tongue(b, FL, [[0.4, 0, 0.5], [0.75, 0.1, 0.2], [0.72, 0.22, -0.2], [0.98, 0.36, -0.55], [0.8, 0.44, -0.85]], 0.32, s);
+            tongue(b, FL, [[0.25, -0.04, -0.3], [0.5, -0.16, -0.7], [0.42, -0.2, -1.2], [0.66, -0.16, -1.65], [0.6, -0.04, -2.05]], 0.28, s);
+        });
+        b.parts.forEach(list => list.forEach(g => g.scale(k, k, k).translate(0, H, 0)));
+        b.seat = { ...sit(0, H + 0.075 + 0.5 * 0.92, 0.5, 0.92, 'ride'), ry: PI / 2 };   // 옆으로 서서 탄다
+        return { bike: true, hover: true, wheels: [[0.3, 1.1, 0.4, 0.2], [0.3, -1.0, 0.4, 0.2]], style: 'neon', flame: [[0, H, -3.4 * k]], fire: 0x9a3bff };
     }
 };
 
@@ -756,6 +826,8 @@ export function buildCar(id, color, char = 1) {
     body.add(chassis);
     const paint = Array.isArray(color) ? gradientPaint(color) : METALS[color] ? metalPaint(METALS[color]) : new THREE.MeshPhysicalMaterial({ color, metalness: 0.25, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08, envMap, envMapIntensity: 0.9 });
     const tail = new THREE.MeshStandardMaterial({ color: 0xc1121f, emissive: 0xff1a2e, emissiveIntensity: 0.9, roughness: 0.3 });
+    paint.userData.tint = Array.isArray(color) ? color[0] : color;
+    paint.userData.plain = !Array.isArray(color) && !METALS[color];
     const b = new Builder();
     const info = (MODELS[id] || MODELS[1])(b, paint, tail);
     b.build(chassis);
@@ -777,7 +849,7 @@ export function buildCar(id, color, char = 1) {
     }));
     const flames = info.flame.map(([x, y, z]) => {
         const g = new THREE.Group();
-        [[0.26, 2.0, 0x4db8ff, 0.75], [0.15, 1.25, 0xffffff, 0.95]].forEach(([r, l, col, op]) => {
+        [[0.26, 2.0, info.fire || 0x4db8ff, 0.75], [0.15, 1.25, 0xffffff, 0.95]].forEach(([r, l, col, op]) => {
             const f = new THREE.Mesh(new THREE.ConeGeometry(r, l, 12, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -l / 2), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
             g.add(f);
         });
