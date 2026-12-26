@@ -58,17 +58,11 @@ function drawAvatar() {
     el.innerHTML = a ? '' : FACE;
     el.style.backgroundImage = a ? `url(${a})` : '';
 }
-function tickets() {
-    const p = backend.profile, today = new Date().toLocaleDateString('sv');
-    if (p.ticketDay !== today) { p.ticketDay = today; p.tickets = 3; }
-    return p.tickets;
-}
 const coins = () => (backend.admin ? '∞' : won(backend.profile.coins));
 function refresh() {
     const p = backend.profile;
     $('my-name').firstElementChild.textContent = p.name;
     $('c-trophy').textContent = won(p.trophies);
-    $('c-ticket').textContent = tickets() + '/3';
     $('c-coin').textContent = $('p-coin').textContent = coins();
     $('net').textContent = backend.mode === 'firebase' ? (backend.guest ? '온라인 · 게스트' : '온라인 · 로그인됨') : '오프라인 모드 · 이 기기에만 저장';
     $('net').classList.toggle('on', backend.mode === 'firebase');
@@ -387,14 +381,12 @@ async function finished(r, time) {
     const st = r.standings(), place = st.findIndex(s => s.me) + 1, total = st.length, record = !prev || time < prev;
     let coin = r.mode === 'solo' ? 40 + (record ? 60 : 0) : r.mode === 'ai' ? Math.round([0, 100, 70, 50, 35, 25, 20][place] * LEVELS[r.level].coin) : total > 1 ? 40 + (total - place) * 15 : 20;
     const trophy = r.mode === 'solo' ? 0 : Math.max(0, r.mode === 'ai' ? [0, 5, 3, 2, 1, 0, 0][place] : total > 1 ? (total - place) * 3 + (place === 1 ? 3 : 0) : 0);
-    const ticket = tickets() > 0;
-    if (ticket) { p.tickets--; coin *= 2; }
     p.coins += coin; p.trophies += trophy;
     const saving = backend.submitRecord(map, time, p.car).then(() => (backend.mode === 'firebase' ? '온라인에 저장됨' : '이 기기에 저장됨'), e => e.userMessage || '저장하지 못했습니다');
     backend.save();
     $('r-body').innerHTML = `<p class="res-place">${MAPS[map].name}</p><p class="res-title">${r.mode === 'solo' ? (record ? '신기록!' : '완주!') : place === 1 ? '우승!' : place + '위 완주'}</p>
         <p class="res-time">${fmt(time)}</p><p class="res-place">${record ? '내 최고 기록을 갈아치웠습니다' : '내 최고 기록 ' + fmt(prev)} · 베스트 랩 ${fmt(r.bestLap)}</p>
-        <div class="res-coin"><span class="chip"><i class="fa-solid fa-coins"></i>+${coin}${ticket ? ' (티켓 ×2)' : ''}</span>${trophy ? `<span class="chip"><i class="fa-solid fa-trophy"></i>+${trophy}</span>` : ''}</div>
+        <div class="res-coin"><span class="chip"><i class="fa-solid fa-coins"></i>+${coin}</span>${trophy ? `<span class="chip"><i class="fa-solid fa-trophy"></i>+${trophy}</span>` : ''}</div>
         ${r.mode === 'solo' ? '' : '<ol class="rows" id="r-list"></ol>'}<p class="note" id="r-save" style="text-align:center;margin-top:.7rem">저장 중…</p>
         <div class="btns"><button class="act ghost" id="r-home">${r.mode === 'multi' ? '방으로' : '메인으로'}</button>${r.mode === 'multi' ? '' : '<button class="act" id="r-again">다시 하기</button>'}</div>`;
     $('r-home').onclick = goHome;

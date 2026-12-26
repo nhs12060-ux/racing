@@ -20,7 +20,7 @@ async function isAdmin(user) {
 const cleanName = s => String(s || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 12);
 const fail = msg => { const e = new Error(msg); e.userMessage = msg; return e; };
 
-const newProfile = name => ({ name, coins: 50, trophies: 0, cars: { 1: true, 2: true, 3: true, 4: true, 5: true, 6: true, 13: true }, paints: { 0: true, 1: true }, car: 13, char: 1, login: '', paint: 0, ups: {}, records: {}, ticketDay: '', tickets: 3 });
+const newProfile = name => ({ name, coins: 50, trophies: 0, cars: { 1: true, 2: true, 3: true, 4: true, 5: true, 6: true, 13: true }, paints: { 0: true, 1: true }, car: 13, char: 1, login: '', paint: 0, ups: {}, records: {} });
 /* Realtime Database 는 1,2,3… 키를 배열로 돌려줄 수 있어 항상 객체로 되돌린다 */
 const asMap = v => { const o = {}; if (v) Object.keys(v).forEach(k => { if (v[k] !== null && v[k] !== undefined) o[k] = v[k]; }); return o; };
 function normalize(p, name) {
@@ -29,6 +29,7 @@ function normalize(p, name) {
     Object.keys(o.ups).forEach(k => { o.ups[k] = asMap(o.ups[k]); });
     [1, 2, 3, 4, 5, 6, 13].forEach(i => { o.cars[i] = true; });
     o.paints[0] = o.paints[1] = true;
+    delete o.tickets; delete o.ticketDay;                    // 없앤 기능의 옛 저장값
     if (!o.cars[o.car]) o.car = 1;
     if (!o.paints[o.paint]) o.paint = 0;
     if (!CHARS[o.char]) o.char = 1;
