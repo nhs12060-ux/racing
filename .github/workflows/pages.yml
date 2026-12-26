@@ -19,6 +19,14 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      # 브라우저가 옛 파일을 섞어 쓰지 않게 모든 js/css 주소에 버전을 붙인다
+      - name: 버전 붙이기
+        run: |
+          V="${GITHUB_SHA::8}"
+          sed -i -E "s#(from '\./[a-z-]+\.js)'#\1?v=$V'#g" public/js/*.js
+          sed -i -E "s#(js/main\.js|css/style\.css)\"#\1?v=$V\"#g" public/index.html
+          test "$(grep -hoE "from '\./[^']+'" public/js/*.js | grep -vc '?v=')" = 0
+          grep -q "js/main.js?v=$V" public/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
