@@ -1,9 +1,10 @@
-// 차량 14종: 능력치 + 3D 모델
+// 탈것 15종: 능력치 + 3D 모델
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { CHARS, buildCharacter } from './characters.js';
 
+const PI = Math.PI;
 export const CAR_SCALE = 0.85;                                // 모든 차의 크기
 
 /* top 최고속(u/s) · acc 가속 · boostTop/boostAcc/boostS 부스터 · grip 접지력 · turn 조향
@@ -23,9 +24,11 @@ export const CARS = {
     9: car('PX 패트롤', '경광등이 번쩍이는 순찰차', 0xf8fafc, 900, { top: 69, acc: 50, boostTop: 107, boostAcc: 150, boostS: 2.2, grip: 65, turn: 2.15, drift: 3.75, gauge: 56, weight: 1.3 }),
     10: car('TX 랠리', '빙판·빗길에 강한 해치백', 0x2563eb, 1100, { top: 68, acc: 53, boostTop: 106, boostAcc: 156, boostS: 2.2, grip: 71, turn: 2.35, drift: 3.8, gauge: 58, weight: 1.1 }),
     11: car('LX 슈퍼볼트', '날카로운 쐐기형 슈퍼카', 0xfacc15, 1800, { top: 72.5, acc: 53, boostTop: 112, boostAcc: 158, boostS: 2.15, grip: 69, turn: 2.25, drift: 3.8, gauge: 58, weight: 1.2 }),
-    12: car('FX 포뮬러', '바닥에 붙어 달리는 F1', 0xdc2626, 2500, { top: 74, acc: 56, boostTop: 114, boostAcc: 166, boostS: 2.1, grip: 75, turn: 2.4, drift: 3.75, gauge: 57, weight: 0.8 }),
+    12: car('FX 포뮬러', '바닥에 붙어 달리는 네온 F1', 0x1450e6, 2500, { top: 74, acc: 56, boostTop: 114, boostAcc: 166, boostS: 2.1, grip: 75, turn: 2.4, drift: 3.75, gauge: 57, weight: 0.8 }),
     13: car('KX 블루스톰', '네온 휠을 단 레이싱 카트', 0x1450e6, 0, { top: 64, acc: 45, boostTop: 101, boostAcc: 134, boostS: 2.0, grip: 63, turn: 2.2, drift: 3.5, gauge: 52, weight: 0.95 }),
-    14: car('KX 블루스톰 GT', '네온 휠을 단 최고급 슈퍼카', 0x1450e6, 3200, { top: 75, acc: 57, boostTop: 115, boostAcc: 170, boostS: 2.25, grip: 75, turn: 2.4, drift: 4.0, gauge: 61, weight: 1.2 })};
+    14: car('KX 블루스톰 GT', '네온 휠을 단 최고급 슈퍼카', 0x1450e6, 3200, { top: 75, acc: 57, boostTop: 115, boostAcc: 170, boostS: 2.25, grip: 75, turn: 2.4, drift: 4.0, gauge: 61, weight: 1.2 }),
+    15: car('비도', '검을 타고 바닥 위를 나는 탈것', 0x1450e6, 1000, { top: 67, acc: 50, boostTop: 105, boostAcc: 150, boostS: 2.2, grip: 67, turn: 2.35, drift: 3.8, gauge: 58, weight: 0.75 })
+};
 export const CAR_IDS = Object.keys(CARS).map(Number).sort((a, b) => CARS[a].price - CARS[b].price || (b === 13) - (a === 13) || a - b);   // 블루스톰 먼저, 그다음 가격순
 export const STAT_LABELS = ['최고속도', '가속', '코너링', '드리프트', '부스터', '무게'];
 const GOLD = 0xe0a526, SILVER = 0xc4cbd8;
@@ -41,8 +44,36 @@ export const UPGRADES = [
     { id: 'speed', name: '최고속도', desc: '레벨당 +2.5%' }, { id: 'accel', name: '가속', desc: '레벨당 +8%' },
     { id: 'drift', name: '드리프트', desc: '게이지 +10% · 회전 +2%' }, { id: 'boost', name: '부스터', desc: '지속시간 +8%' }
 ];
-export const upCost = lv => 120 * (lv + 1);
-export const paintColor = (carId, paint) => { const p = PAINTS[paint] || PAINTS[0]; return p.color === null ? CARS[carId].color : p.color; };
+export const upCost = lv => 100 + 50 * lv;
+
+/* 혼합 도색: 물감 2~4개를 골라 만든다. id 는 'b_0_2'(섞어서 새 색 하나) 또는 'g_0_2'(차 앞에서 뒤로 이어지는 그라데이션) */
+export const PIGMENTS = [['빨강', 0xe8202c], ['주황', 0xff7a1a], ['노랑', 0xffd21a], ['초록', 0x22b14c], ['하늘', 0x2cc4f5], ['파랑', 0x1f4fe0], ['보라', 0x8b3ff0], ['분홍', 0xff6fb5], ['하양', 0xf8fafc], ['검정', 0x14171f]].map(([name, color]) => ({ name, color }));
+export const MIX_MAX = 4, MIX_PRICE = 200;
+const hex6 = c => '#' + c.toString(16).padStart(6, '0');
+/* 물감처럼 섞는다: 곱의 평균이라 노랑+파랑이 회색이 아니라 초록이 되고, 밝기는 재료의 평균을 지킨다 */
+function blend(list) {
+    const ch = list.map(c => [c >> 16 & 255, c >> 8 & 255, c & 255].map(v => Math.max(v, 10) / 255));
+    const g = [0, 1, 2].map(k => Math.exp(ch.reduce((a, v) => a + Math.log(v[k]), 0) / ch.length));
+    const top = ch.reduce((a, v) => a + Math.max(...v), 0) / ch.length / Math.max(...g);
+    return g.reduce((a, v) => a * 256 + Math.round(Math.min(1, v * top) * 255), 0);
+}
+/* 고른 물감 → id. 서로 다른 색이 2개 이상이어야 한다. 섞기는 순서와 상관없이 같은 색이다 */
+export function mixId(mode, picks) {
+    if (new Set(picks).size < 2 || picks.length > MIX_MAX) return null;
+    return [mode, ...(mode === 'b' ? [...picks].sort((a, b) => a - b) : picks)].join('_');
+}
+const paintCache = {};
+/* 색 id(번호 또는 혼합) → { id, name, color, css, price }. 모르는 값이면 기본색 */
+export function paintInfo(id) {
+    if (PAINTS[id]) return PAINTS[id];
+    if (typeof id !== 'string' || !/^[bg](_[0-9]){2,4}$/.test(id)) return PAINTS[0];
+    if (paintCache[id]) return paintCache[id];
+    const [mode, ...p] = id.split('_'), list = p.map(i => PIGMENTS[i]), colors = list.map(q => q.color), grad = mode === 'g';
+    const color = grad ? colors : blend(colors);
+    return (paintCache[id] = { id, mix: true, name: (grad ? '그라데이션 ' : '혼합 ') + list.map(q => q.name).join('+'), color, shine: grad ? `linear-gradient(135deg, ${colors.map(hex6).join(', ')})` : hex6(color), price: MIX_PRICE });
+}
+/* 차체 색: 숫자 하나, 그라데이션이면 색 배열 */
+export const paintColor = (carId, paint) => { const p = paintInfo(paint); return p.color === null ? CARS[carId].color : p.color; };
 
 /* 업그레이드를 반영한 물리 수치 */
 export function carStats(id, up = {}, char = 0) {
@@ -102,6 +133,8 @@ const M = {
     ring: () => mat('ring', () => new THREE.MeshBasicMaterial({ color: 0x22b4ff })),
     yellow: () => std('yellow', 0xffc21a, 0.1, 0.38),
     panel: () => std('panel', 0xeceffa, 0.08, 0.36),
+    edge: () => mat('edge', () => new THREE.MeshBasicMaterial({ color: 0x9be4ff })),
+    aura: () => mat('aura', () => new THREE.MeshBasicMaterial({ color: 0x2f8dff, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false })),
     amber: () => mat('amber', () => new THREE.MeshBasicMaterial({ color: 0xffa726 }))
 };
 
@@ -180,7 +213,7 @@ class Builder {
     build(group) {
         this.parts.forEach((list, material) => {
             const mesh = new THREE.Mesh(mergeGeometries(list), material);
-            mesh.castShadow = true;
+            mesh.castShadow = !material.transparent;
             group.add(mesh);
             list.forEach(g => g.dispose());
         });
@@ -496,25 +529,59 @@ const MODELS = {
         b.cyl(M.chrome(), 0.15, 0.15, 0.24, 0, 0.62, -2.4, Math.PI / 2, 0, 0, 6); b.cyl(M.black(), 0.12, 0.12, 0.02, 0, 0.62, -2.525, Math.PI / 2, 0, 0, 6);
         return { wheels: [[1.03, 1.55, 0.47, 0.4], [1.0, -1.42, 0.54, 0.5]], style: 'five', flame: [[0, 0.62, -2.7]] };
     },
-    12(b, paint, tail) {                                      // 포뮬러
-        b.add(paint, loft([[2.75, 0.14, 0.32, 0.46, 0.9], [2.2, 0.22, 0.34, 0.62, 0.85], [1.4, 0.34, 0.32, 0.78, 0.82], [0.7, 0.44, 0.28, 0.88, 0.84], [0, 0.5, 0.26, 0.92, 0.85], [-0.8, 0.46, 0.26, 1.0, 0.75], [-1.6, 0.34, 0.3, 0.86, 0.75], [-2.2, 0.2, 0.4, 0.68, 0.8]], 4));
-        b.add(paint, loft([[-0.35, 0.2, 0.85, 1.42, 0.75], [-0.7, 0.2, 0.85, 1.42, 0.7], [-1.3, 0.1, 0.8, 1.15, 0.7], [-1.9, 0.04, 0.7, 0.92, 0.7]], 3.5));
-        b.box(M.black(), 0.24, 0.22, 0.05, 0, 1.26, -0.32);
+    12(b, paint, tail) {                                      // 포뮬러: 낮고 긴 코 + 흰 옆판 + 네온 휠
+        const W = M.panel(), Y = M.yellow(), D = M.dark(), K = M.black(), C = M.ring();
+        // 바닥판 + 파란 테두리
+        b.center(D, [[0.3, 0.13, 1.35], [0.96, 0.13, 0.75], [1.0, 0.13, -0.9], [0.6, 0.13, -2.1], [0.3, 0.24, 1.3], [0.96, 0.24, 0.72], [1.0, 0.24, -0.88], [0.6, 0.3, -2.1]]);
+        b.mirror(paint, [[0.86, 0.13, 0.95], [1.1, 0.13, 0.62], [1.1, 0.13, -0.86], [0.9, 0.13, -1.02], [1.07, 0.25, 0.58], [1.07, 0.25, -0.82], [0.9, 0.25, -0.98], [0.86, 0.25, 0.86]]);
+        // 코: 흰 옆면 위에 파란 등줄기, 노란 문장
+        b.add(W, loft([[3.0, 0.12, 0.27, 0.4, 0.9], [2.5, 0.21, 0.3, 0.54, 0.86], [1.9, 0.3, 0.32, 0.72, 0.84], [1.2, 0.42, 0.3, 0.9, 0.84], [0.7, 0.5, 0.28, 1.0, 0.86]], 5));
+        b.center(paint, [[0.05, 0.425, 3.01], [0.08, 0.56, 2.55], [0.13, 0.74, 1.95], [0.21, 0.925, 1.2], [0.3, 1.03, 0.66], [0.04, 0.35, 2.9], [0.2, 0.8, 0.7]]);
+        b.mirror(paint, [[0.13, 0.3, 2.98], [0.225, 0.33, 2.5], [0.31, 0.35, 1.9], [0.44, 0.34, 1.2], [0.52, 0.32, 0.7], [0.515, 0.56, 0.7], [0.435, 0.52, 1.2], [0.2, 0.3, 0.9]]);
+        b.hull(Y, [[-0.09, 0.685, 2.14], [0.09, 0.685, 2.14], [0, 0.66, 2.24], [0, 0.72, 2.05], [-0.05, 0.6, 2.12], [0.05, 0.6, 2.12]]);
+        // 몸통 · 조종석 · 어깨
+        b.add(paint, loft([[0.78, 0.5, 0.28, 1.0, 0.88], [0.2, 0.54, 0.28, 1.0, 0.9], [-0.6, 0.5, 0.28, 1.02, 0.88], [-1.4, 0.32, 0.3, 0.9, 0.8], [-2.15, 0.17, 0.4, 0.68, 0.8]], 5));
+        b.center(K, [[0.24, 1.035, 0.68], [0.36, 1.035, 0.3], [0.36, 1.045, -0.3], [0.24, 1.05, -0.42], [0.3, 0.8, 0]]);
+        b.mirror(paint, [[0.34, 1.0, 0.74], [0.5, 0.94, 0.6], [0.54, 0.98, -0.1], [0.38, 1.12, 0.1], [0.36, 1.24, -0.42], [0.2, 1.36, -0.62], [0.14, 1.02, -1.6], [0.36, 0.86, -1.2], [0.36, 0.9, 0.1]]);
+        b.mirror(W, [[0.4, 1.115, -0.02], [0.555, 0.985, -0.08], [0.5, 1.0, -0.62], [0.3, 1.27, -0.6], [0.24, 1.08, -1.35], [0.34, 0.95, -1.25], [0.34, 0.95, -0.3]]);
+        // 머리 뒤 흡기구 + 상어 지느러미 + 노란 카메라
+        b.add(paint, loft([[-0.46, 0.21, 0.95, 1.66, 0.72], [-0.8, 0.2, 0.95, 1.64, 0.66], [-1.4, 0.09, 0.85, 1.34, 0.7], [-2.05, 0.035, 0.68, 1.04, 0.8]], 4));
+        b.add(K, loft([[-0.44, 0.13, 1.36, 1.6, 0.8], [-0.52, 0.13, 1.36, 1.6, 0.8]], 4, 1));
+        b.box(D, 0.08, 0.1, 0.12, 0, 1.69, -0.62); b.box(Y, 0.52, 0.065, 0.17, 0, 1.76, -0.62);
+        // 헤일로
+        b.both(s => { b.bar(paint, 0.052, [s * 0.42, 1.2, -0.36], [s * 0.42, 1.17, 0.28]); b.bar(paint, 0.052, [s * 0.42, 1.17, 0.28], [0, 1.16, 0.78]); b.ball(paint, 0.053, s * 0.42, 1.17, 0.28); });
+        b.bar(paint, 0.045, [0, 1.17, 0.77], [0, 0.96, 0.95]);
+        // 옆구리: 흰 판 + 노란 물결 + 파란 아래판 + 체크 + 검은 흡기구
+        b.mirror(W, [[0.46, 0.9, 0.84], [0.92, 0.84, 0.74], [0.98, 0.78, 0.6], [0.98, 0.28, 0.56], [0.98, 0.76, -0.45], [0.98, 0.28, -0.72], [0.5, 0.96, -0.1], [0.5, 0.84, -1.05], [0.6, 0.3, -1.2], [0.44, 0.3, 0.8], [0.86, 0.6, -0.95]]);
+        b.mirror(K, [[0.55, 0.82, 0.862], [0.88, 0.78, 0.79], [0.9, 0.5, 0.735], [0.56, 0.44, 0.83], [0.6, 0.6, 0.6]]);
+        b.mirror(paint, [[0.99, 0.27, 0.57], [0.99, 0.46, 0.57], [0.99, 0.6, -0.1], [0.99, 0.42, -0.62], [0.99, 0.27, -0.72], [0.9, 0.4, 0]]);
+        b.mirror(Y, [[1.0, 0.7, 0.58], [1.0, 0.76, 0.2], [1.0, 0.7, -0.06], [1.0, 0.46, 0.57], [1.0, 0.56, 0.1], [0.9, 0.6, 0.2]]);
+        b.both(s => { for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2 === 0) b.box(j > 1 ? paint : W, 0.02, 0.085, 0.095, s * 0.994, 0.35 + j * 0.085, -0.14 - i * 0.095 + j * 0.03); });
+        // 서스펜션 · 거울
         b.both(s => {
-            b.add(paint, loft([[0.62, 0.3, 0.3, 0.72, 0.8], [0.3, 0.38, 0.24, 0.8, 0.76], [-0.6, 0.36, 0.24, 0.72, 0.74], [-1.5, 0.16, 0.28, 0.5, 0.8]], 4.5), s * 0.72, 0, 0);
-            b.box(M.black(), 0.46, 0.3, 0.05, s * 0.72, 0.54, 0.62);
-            [[1.75, 0.42, 0.62], [-1.6, 0.36, 0.6]].forEach(([z, y, y2]) => { b.bar(M.dark(), 0.035, [s * 0.25, y, z + 0.25], [s * 1.05, 0.48, z]); b.bar(M.dark(), 0.035, [s * 0.25, y2, z - 0.25], [s * 1.05, 0.56, z]); });
-            b.box(M.white(), 0.04, 0.34, 0.75, s * 1.26, 0.32, 2.62); b.box(M.white(), 0.05, 0.62, 0.62, s * 0.82, 1.02, -2.3);
-            b.ball(M.dark(), 0.1, s * 0.6, 0.98, 0.72, 1.3, 0.7, 0.6);
-            b.bar(M.dark(), 0.05, [s * 0.4, 0.9, -0.3], [s * 0.42, 1.02, 0.4]); b.bar(M.dark(), 0.05, [s * 0.42, 1.02, 0.4], [0, 1.06, 0.8]);
+            [[1.75, 0.42, 0.62], [-1.6, 0.36, 0.6]].forEach(([z, y, y2]) => { b.bar(D, 0.035, [s * 0.22, y, z + 0.28], [s * 1.0, 0.48, z]); b.bar(D, 0.035, [s * 0.22, y, z - 0.28], [s * 1.0, 0.46, z]); b.bar(D, 0.035, [s * 0.22, y2, z - 0.2], [s * 1.0, 0.58, z]); b.bar(D, 0.035, [s * 0.22, y2, z + 0.2], [s * 1.0, 0.58, z]); });
+            b.bar(D, 0.025, [s * 0.48, 0.98, 0.5], [s * 0.68, 1.06, 0.56]); b.ball(D, 0.1, s * 0.72, 1.08, 0.56, 1.2, 0.7, 0.6);
         });
-        b.bar(M.dark(), 0.045, [0, 1.06, 0.8], [0, 0.84, 0.92]);
-        [[0.18, 2.8], [0.26, 2.5], [0.33, 2.3]].forEach(([y, z], i) => b.box(i ? paint : M.dark(), 2.5, 0.04, 0.26, 0, y, z, -0.12 * i));
-        [[1.12, 0.34], [1.28, 0.22]].forEach(([y, l], i) => b.box(i ? paint : M.dark(), 1.64, 0.05, l, 0, y, -2.26 - i * 0.16, 0.22 + i * 0.25));
-        b.box(M.dark(), 0.08, 0.55, 0.25, 0, 0.88, -2.2); b.box(M.dark(), 1.7, 0.05, 3.4, 0, 0.2, -0.4); b.box(tail, 0.16, 0.2, 0.06, 0, 0.5, -2.24);
-        b.box(M.white(), 0.14, 0.02, 0.9, 0, 0.8, 1.2, 0.12);
-        b.seat = sit(0, 0.72, 0.1, 0.62);
-        return { wheels: [[1.12, 1.75, 0.5, 0.46], [1.1, -1.6, 0.54, 0.6]], style: 'multi', flame: [[0, 0.62, -2.45]] };
+        // 앞날개: 검은 판 + 파랑·흰색·노랑 플랩 + 빛나는 끝판
+        b.center(D, [[1.36, 0.09, 2.9], [1.36, 0.14, 2.88], [1.34, 0.09, 2.36], [0.2, 0.09, 3.12], [0.2, 0.15, 3.1], [0.2, 0.12, 2.6]]);
+        const flap = (m, x0, x1, dx = 0, up = 0) => b.mirror(m, [[x0, 0.2 + up, 2.94], [x1, 0.2 + up, 2.86], [x0 + dx, 0.4 + up, 2.52], [x1 + dx, 0.44 + up, 2.42], [x0, 0.16 + up, 2.9], [x1, 0.16 + up, 2.82], [x0 + dx, 0.36 + up, 2.5], [x1 + dx, 0.4 + up, 2.4]]);
+        flap(paint, 0.16, 1.28); flap(W, 0.46, 0.66, 0.12, 0.012); flap(Y, 0.76, 0.92, 0.12, 0.016);
+        b.mirror(paint, [[1.26, 0.1, 2.92], [1.36, 0.1, 2.9], [1.34, 0.6, 2.56], [1.27, 0.64, 2.38], [1.36, 0.1, 2.3], [1.3, 0.46, 2.28]]);
+        b.both(s => { b.bar(C, 0.045, [s * 1.31, 0.2, 2.88], [s * 1.31, 0.6, 2.58]); b.box(D, 0.05, 0.24, 0.5, s * 0.72, 0.28, 1.05, 0, s * 0.35); });
+        // 뒷날개: 파란 판 + 흰 줄 + 노란 끝판
+        b.center(paint, [[1.04, 1.32, -2.08], [1.04, 1.38, -2.08], [1.04, 1.56, -2.62], [1.04, 1.5, -2.64]]);
+        b.center(W, [[0.98, 1.445, -2.22], [0.98, 1.525, -2.46], [0.98, 1.4, -2.26], [0.98, 1.47, -2.48]]);
+        b.center(D, [[1.02, 1.14, -2.16], [1.02, 1.18, -2.16], [1.02, 1.24, -2.42], [1.02, 1.2, -2.42]]);
+        b.mirror(paint, [[1.04, 1.06, -2.1], [1.12, 1.06, -2.1], [1.12, 1.46, -1.96], [1.04, 1.46, -1.96], [1.12, 1.06, -2.5], [1.04, 1.06, -2.5], [1.12, 1.62, -2.74], [1.04, 1.62, -2.74]]);
+        b.mirror(Y, [[1.03, 1.44, -1.95], [1.135, 1.44, -1.95], [1.135, 1.56, -1.95], [1.03, 1.56, -1.95], [1.135, 1.82, -2.82], [1.03, 1.82, -2.82], [1.135, 1.6, -2.76], [1.03, 1.6, -2.76]]);
+        b.both(s => b.bar(D, 0.045, [s * 0.22, 0.7, -1.95], [s * 0.3, 1.36, -2.24]));
+        // 뒤: 디퓨저 + 네모 후미등 + 파란 불빛
+        b.center(D, [[0.5, 0.3, -2.1], [0.62, 0.2, -2.42], [0.5, 0.62, -2.2], [0.3, 0.76, -2.24], [0.62, 0.46, -2.3], [0.3, 0.3, -1.7]]);
+        [-0.42, -0.14, 0.14, 0.42].forEach(x => b.box(K, 0.035, 0.2, 0.4, x, 0.2, -2.32));
+        b.box(tail, 0.22, 0.22, 0.06, 0, 0.62, -2.3);
+        b.both(s => b.box(C, 0.34, 0.045, 0.05, s * 0.42, 0.5, -2.31, 0, s * 0.2));
+        b.seat = sit(0, 0.76, 0.06, 0.62);
+        return { wheels: [[1.12, 1.75, 0.5, 0.46], [1.1, -1.6, 0.54, 0.6]], style: 'neon', flame: [[0, 0.4, -2.5]] };
     },
     13(b, paint, tail) {                                      // 블루스톰: 각진 판을 겹친 네온 카트
         const W = M.panel(), Y = M.yellow(), D = M.dark(), K = M.black(), C = M.cyan();
@@ -603,6 +670,32 @@ const MODELS = {
         b.mirror(Y, [[1.08, 1.34, -2.02], [1.2, 1.36, -2.06], [1.22, 1.62, -2.72], [1.1, 1.62, -2.72], [1.2, 1.46, -2.5], [1.08, 1.44, -2.5]]);
         b.both(s => b.bar(D, 0.05, [s * 0.75, 1.0, -2.0], [s * 0.82, 1.4, -2.24]));
         return { wheels: [[1.03, 1.55, 0.48, 0.4], [1.01, -1.45, 0.54, 0.5]], style: 'neon', flame: [[0, 0.56, -2.6]] };
+    },
+    15(b, paint, tail) {                                      // 비도: 타고 나는 검. 칼끝이 앞(+z), 넓은 면이 위
+        const H = 0.78, W = M.panel(), Y = M.yellow(), D = M.dark(), K = M.black(), C = M.ring(), E = M.edge();
+        const at = pts => pts.map(([x, y, z]) => [x, y + H, z]), two = pts => at(pts.flatMap(([x, y, z]) => [[x, y, z], [x, -y, z]]));
+        // 칼날: 빛나는 날 + 파란 심 + 가운데 능선
+        b.center(E, two([[0, 0.012, 3.3], [0.5, 0.012, 2.3], [0.52, 0.012, 1.2], [0.44, 0.012, -0.6], [0, 0.05, 2.6], [0, 0.05, -0.6]]));
+        b.center(paint, two([[0, 0.06, 2.9], [0.3, 0.055, 2.15], [0.33, 0.055, 1.2], [0.28, 0.055, -0.6], [0, 0.085, 2.1], [0, 0.085, -0.6]]));
+        b.center(M.aura(), two([[0, 0.01, 3.55], [0.68, 0.01, 2.35], [0.7, 0.01, 1.2], [0.6, 0.01, -0.6], [0, 0.13, 2.4], [0, 0.13, -0.6]]));
+        // 칼날과 코등이를 잇는 하늘색 비늘
+        b.mirror(E, two([[0.05, 0.12, -0.2], [0.3, 0.1, 0.1], [0.56, 0.04, -0.45], [0.2, 0.14, -0.6]]));
+        // 코등이: 앞뒤로 휜 흰 뿔 + 금장식 + 빛나는 보석
+        b.center(W, two([[0.34, 0.17, -0.48], [0.46, 0.13, -0.8], [0.34, 0.17, -1.14], [0.52, 0.05, -0.8]]));
+        b.mirror(W, two([[0.3, 0.14, -0.5], [0.62, 0.1, -0.42], [0.92, 0.05, -0.5], [0.72, 0.1, -0.78], [0.36, 0.14, -0.85]]));
+        b.mirror(W, two([[0.7, 0.08, -0.46], [0.92, 0.05, -0.5], [1.22, 0.01, 0.02], [0.88, 0.07, -0.68]]));
+        b.mirror(W, two([[0.36, 0.13, -0.85], [0.74, 0.08, -0.76], [1.06, 0.01, -1.42], [0.6, 0.08, -1.12], [0.34, 0.12, -1.1]]));
+        b.mirror(Y, two([[0.24, 0.19, -0.44], [0.44, 0.17, -0.5], [0.8, 0.09, -0.62], [0.42, 0.18, -0.68]]));
+        b.mirror(Y, two([[0.36, 0.18, -0.86], [0.66, 0.1, -0.86], [0.76, 0.06, -1.08], [0.3, 0.18, -1.1]]));
+        [1, -1].forEach(u => { b.cyl(D, 0.3, 0.33, 0.12, 0, H + u * 0.19, -0.8, u < 0 ? PI : 0, 0, 0, 20); b.add(Y, new THREE.TorusGeometry(0.27, 0.045, 8, 24).rotateX(PI / 2), 0, H + u * 0.25, -0.8); b.ball(C, 0.2, 0, H + u * 0.23, -0.8, 1, 0.5, 1); b.ball(E, 0.1, 0, H + u * 0.3, -0.8, 1, 0.45, 1); });
+        b.center(E, two([[0.16, 0.16, -1.14], [0.3, 0.05, -1.2], [0.14, 0.14, -1.42], [0.18, 0.04, -1.45]]));
+        // 손잡이: 검은 가죽 + 파란 마름모 + 금색 칼자루 끝
+        b.cyl(K, 0.14, 0.15, 1.35, 0, H, -2.0, PI / 2, 0, 0, 12);
+        for (let i = 0; i < 5; i++) for (let q = 0; q < 4; q++) { const a = q * PI / 2, z = -1.52 - i * 0.24; b.box(paint, q % 2 ? 0.03 : 0.13, q % 2 ? 0.13 : 0.03, 0.13, Math.sin(a) * 0.142, H + Math.cos(a) * 0.142, z, q % 2 ? PI / 4 : 0, q % 2 ? 0 : PI / 4); }
+        b.center(Y, two([[0.17, 0.17, -2.6], [0.2, 0.2, -2.68], [0.25, 0.22, -2.92], [0.16, 0.16, -3.0]]));
+        b.box(tail, 0.2, 0.2, 0.03, 0, H, -3.0);
+        b.seat = sit(0, H + 0.08 + 0.52 * 0.92, 0.45, 0.92, 'ride');
+        return { bike: true, hover: true, wheels: [[0.4, 1.5, 0.4, 0.2], [0.4, -1.3, 0.4, 0.2]], style: 'neon', flame: [[0, H, -3.1]] };
     }
 };
 
@@ -634,15 +727,32 @@ function metalPaint({ m: look, light }) {
     return m;
 }
 
-/* 차 한 대. userData: chassis(기울어지는 차체) · wheels · front · flames · brake(재질) · shadow · update() */
+/* 그라데이션 도색: 차 앞(+z)에서 뒤로 색이 차례로 이어진다 */
+function gradientPaint(colors) {
+    const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0.25, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08, envMap, envMapIntensity: 0.9 });
+    const n = colors.length, stops = colors.map(c => new THREE.Color(c));
+    m.onBeforeCompile = s => {
+        s.uniforms.uStops = { value: stops };
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vLong;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLong = position.z;');
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vLong;\nuniform vec3 uStops[${n}];`)
+            .replace('#include <color_fragment>', `#include <color_fragment>
+float along = clamp((2.1 - vLong) / 4.2, 0.0, 1.0) * ${(n - 1).toFixed(1)};
+vec3 tone = uStops[0];
+${Array.from({ length: n - 1 }, (_, i) => `tone = mix(tone, uStops[${i + 1}], smoothstep(0.12, 0.88, along - ${i.toFixed(1)}));`).join('\n')}
+diffuseColor.rgb = tone;`);
+    };
+    m.customProgramCacheKey = () => 'gradient' + n;
+    return m;
+}
+
+/* 차 한 대. color: 숫자 또는 그라데이션 색 배열. userData: chassis(기울어지는 차체) · wheels · front · flames · brake(재질) · shadow · update() */
 export function buildCar(id, color, char = 1) {
     const root = new THREE.Group(), body = new THREE.Group(), chassis = new THREE.Group(), K = CAR_SCALE;
     root.rotation.order = 'YXZ';
     body.scale.setScalar(K);
     root.add(body);
     body.add(chassis);
-    const c = new THREE.Color(color);
-    const paint = METALS[color] ? metalPaint(METALS[color]) : new THREE.MeshPhysicalMaterial({ color: c, metalness: 0.25, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08, envMap, envMapIntensity: 0.9 });
+    const paint = Array.isArray(color) ? gradientPaint(color) : METALS[color] ? metalPaint(METALS[color]) : new THREE.MeshPhysicalMaterial({ color, metalness: 0.25, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08, envMap, envMapIntensity: 0.9 });
     const tail = new THREE.MeshStandardMaterial({ color: 0xc1121f, emissive: 0xff1a2e, emissiveIntensity: 0.9, roughness: 0.3 });
     const b = new Builder();
     const info = (MODELS[id] || MODELS[1])(b, paint, tail);
@@ -655,7 +765,7 @@ export function buildCar(id, color, char = 1) {
     }
 
     const wheels = [], front = [];
-    info.wheels.forEach(([x, z, r, w], i) => (x ? [x, -x] : [0]).forEach(px => {
+    if (!info.hover) info.wheels.forEach(([x, z, r, w], i) => (x ? [x, -x] : [0]).forEach(px => {
         const wh = makeWheel(r, w, info.style);
         wh.position.set(px, r, z);
         (info.bike ? chassis : body).add(wh);
@@ -681,7 +791,7 @@ export function buildCar(id, color, char = 1) {
 
     const rearZ = info.wheels[1][1] * K, rearX = (info.wheels[1][0] || 0.05) * K;
     root.userData = {
-        id, chassis, wheels, front, flames, shadow, tail, bike: !!info.bike, rear: [[rearX, rearZ], [-rearX, rearZ]], flameAt: info.flame.map(f => f.map(v => v * K)), scale: K,
+        id, chassis, wheels, front, flames, shadow, tail, bike: !!info.bike, hover: !!info.hover, rear: [[rearX, rearZ], [-rearX, rearZ]], flameAt: info.flame.map(f => f.map(v => v * K)), scale: K,
         roll: 0, pitch: 0, steer: 0,
         /* 매 프레임: 바퀴 회전·조향, 서스펜션 기울기, 브레이크등, 불꽃 */
         animate(dt, o) {
@@ -691,6 +801,7 @@ export function buildCar(id, color, char = 1) {
             front.forEach(w => { w.rotation.y = u.steer; });
             u.roll += (o.roll - u.roll) * e; u.pitch += (o.pitch - u.pitch) * e;
             chassis.rotation.z = u.roll; chassis.rotation.x = u.pitch;
+            if (info.hover) { u.time = (u.time || Math.random() * 9) + dt; chassis.position.y = Math.sin(u.time * 2.6) * 0.09; }   // 떠서 천천히 오르내린다
             tail.emissiveIntensity = o.brake ? 3.2 : 0.8;
             flames.forEach(f => { f.visible = !!o.boost; if (o.boost) { const s = (0.85 + Math.random() * 0.4); f.scale.set(s, s, s); } });
         }

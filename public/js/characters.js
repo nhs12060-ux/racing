@@ -393,6 +393,7 @@ function leg(b, id, hip, kn, ft, s) {
 const POSES = {
     stand: { lean: 0, head: [0, 0.93, 0], elbow: [0.38, 0.14, 0.02], hand: [0.47, -0.08, 0.09], knee: [0.135, -0.24, 0.03], foot: [0.155, -0.46, 0.0] },
     sit: { lean: 0, head: [0, 0.91, 0.03], elbow: [0.4, 0.14, 0.22], hand: [0.19, 0.2, 0.5], knee: [0.16, 0.04, 0.42] },
+    ride: { lean: 0.14, head: [0, 0.92, 0.09], elbow: [0.42, 0.26, 0.04], hand: [0.66, 0.2, 0.1], knee: [0.2, -0.22, 0.14], foot: [0.17, -0.44, 0.0] },   // 검 위에서 균형 잡기
     bike: { lean: 0.72, head: [0, 0.7, 0.5], elbow: [0.44, 0.1, 0.6], hand: [0.42, 0.06, 0.94], knee: [0.34, -0.06, 0.42], foot: [0.3, -0.56, 0.02] }
 };
 
@@ -426,7 +427,7 @@ function parts(id, pose) {
         sleeve(b, id, sh, el, wr, s);
         hand(b, id, ha, ha.clone().sub(el), s);
         const hip = V(s * 0.125, -0.04, 0), kn = j(P.knee, s), ft = P.foot ? j(P.foot, s) : null;
-        if (ft && pose === 'stand' && X.spread[id]) { ft.x += s * X.spread[id]; kn.x += s * X.spread[id] * 0.6; }
+        if (ft && (pose === 'stand' || pose === 'ride') && X.spread[id]) { ft.x += s * X.spread[id]; kn.x += s * X.spread[id] * 0.6; }
         leg(b, id, hip, kn, ft, s);
         if (ft) shoe(b, id, ft.x, ft.y - 0.01, ft.z + 0.02, s);
     });
@@ -448,7 +449,7 @@ function parts(id, pose) {
     return (cache[key] = { geo, faceGeo, face: cache[fk] });
 }
 
-/* pose: stand | sit | bike */
+/* pose: stand | sit | bike | ride */
 export function buildCharacter(id, pose = 'stand') {
     const p = parts(CHARS[id] ? id : 1, pose), g = new THREE.Group();
     const body = new THREE.Mesh(p.geo, clay());

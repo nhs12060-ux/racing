@@ -286,7 +286,7 @@ export class Race {
             a.mesh.rotation.z += ((a.air ? 0 : -Math.atan(p.tilt)) - a.mesh.rotation.z) * Math.min(1, dt * 9);
             a.mesh.rotation.x += ((a.air ? -a.vy : -(a.rise || 0)) / Math.max(20, a.v) * 0.8 - a.mesh.rotation.x) * Math.min(1, dt * 9);
             a.mesh.userData.animate(dt, { speed: a.v, steer: a.drift ? -Math.sign(a.slip) * 0.3 : a.slip * 0.8, roll: a.slip * 0.12, pitch: 0, brake: a.mis > 0, boost: a.boost > 0 });
-            if (a.drift && Math.random() < dt * 30) this.tireSmoke(p.x, a.y, p.z, p.yaw, 0.25);
+            if (a.drift && !a.mesh.userData.hover && Math.random() < dt * 30) this.tireSmoke(p.x, a.y, p.z, p.yaw, 0.25);
         });
         const t = this.now() - 130;                                  // 살짝 과거를 그려 끊김을 없앤다
         this.remotes.forEach(r => {
@@ -307,7 +307,7 @@ export class Race {
             r.mesh.rotation.y = p.w;
             const slip = wrap(p.w - p.d);
             r.mesh.userData.animate(dt, { speed: p.s, steer: -slip * 0.6, roll: slip * 0.12, pitch: 0, brake: !!(p.f & 4), boost: p.f & 2 });
-            if (p.f & 1 && Math.random() < dt * 30) this.tireSmoke(p.x, p.y, p.z, p.w, 0.25);
+            if (p.f & 1 && !r.mesh.userData.hover && Math.random() < dt * 30) this.tireSmoke(p.x, p.y, p.z, p.w, 0.25);
         });
     }
     syncRemotes() {
@@ -374,14 +374,15 @@ export class Race {
         const k = this.kart, f = dt * 60;
         this.fxT += f;
         const slip = Math.abs(slipOf(k)), sliding = !k.air && Math.abs(k.s) > 12 && (k.drifting || slip > 0.22);
-        if (sliding) [0, 1].forEach(i => { const [x, z] = this.wheelAt(i); this.skid.add(i, x, k.y + 0.03, z, k.dir); }); else this.skid.lift();
+        const hover = this.car.userData.hover;                      // 떠 있는 탈것은 바퀴 자국과 연기가 없다
+        if (sliding && !hover) [0, 1].forEach(i => { const [x, z] = this.wheelAt(i); this.skid.add(i, x, k.y + 0.03, z, k.dir); }); else this.skid.lift();
         while (this.fxT >= 1.5) {
             this.fxT -= 1.5;
             if (sliding) {
                 const g = k.gauge, col = k.nitro >= 2 ? [1, 1, 1] : g > 66 ? [0.95, 0.35, 1] : g > 33 ? [1, 0.62, 0.15] : [0.35, 0.75, 1];
                 [0, 1].forEach(i => {
                     const [x, z] = this.wheelAt(i);
-                    this.smoke.emit(x, k.y + 0.3, z, -Math.sin(k.dir) * 0.06 + (Math.random() - 0.5) * 0.07, 0.04, -Math.cos(k.dir) * 0.06 + (Math.random() - 0.5) * 0.07, 32, 1.4, 0.9, 0.9, 0.93, (0.16 + slip * 0.16) * (k.boostT > 0 ? 0.5 : 1), 2.2, 0);
+                    if (!hover) this.smoke.emit(x, k.y + 0.3, z, -Math.sin(k.dir) * 0.06 + (Math.random() - 0.5) * 0.07, 0.04, -Math.cos(k.dir) * 0.06 + (Math.random() - 0.5) * 0.07, 32, 1.4, 0.9, 0.9, 0.93, (0.16 + slip * 0.16) * (k.boostT > 0 ? 0.5 : 1), 2.2, 0);
                     if (k.drifting) this.spark.emit(x, k.y + 0.2, z, -Math.sin(k.dir) * 0.1 + (Math.random() - 0.5) * 0.28, 0.08 + Math.random() * 0.16, -Math.cos(k.dir) * 0.1 + (Math.random() - 0.5) * 0.28, 15 + Math.random() * 9, 0.5, ...col, 1, -0.4, 0.02);
                 });
             }

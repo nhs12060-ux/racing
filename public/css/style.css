@@ -273,3 +273,13 @@ fieldset { border: 0; padding: 0; min-width: 0; } fieldset:disabled { opacity: .
 .mapc > div { display: flex; flex-direction: column; flex: 1; }
 .mapc span { margin-top: auto; }
 @media (pointer: coarse) and (orientation: landscape) { .cutkey { display: none; } }
+
+/* ── 색 섞기 ── */
+.mix { padding: .9rem 1.1rem; margin-bottom: 1.1rem; border-radius: 1rem; background: #1f2c48; border: 1.5px solid #40557f; }
+.mix-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1rem; } .mix-top h3, .mix-top .stat-tabs { margin: 0; }
+.mix-row { display: flex; align-items: center; gap: .4rem; margin: .8rem 0 .5rem; font-weight: 900; }
+.mix-row i, .mix-row button { flex: none; width: 2.5rem; height: 2.5rem; border-radius: .7rem; border: 2px dashed #5b74a8; }
+.mix-row button { border: 2px solid #fff; color: #fff; font-size: 1.2rem; line-height: 1; text-shadow: 0 0 4px #000, 0 0 2px #000; }
+.mix-row b { flex: 1; min-width: 2.5rem; height: 2.5rem; border-radius: .7rem; border: 2px solid #5b74a8; }
+.mix .note { margin-bottom: .7rem; }
+.paints.small { margin: 0; } .paints.small button { width: 2.4rem; height: 2.4rem; } .paints.small button:disabled { opacity: .4; }

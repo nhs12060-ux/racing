@@ -4,7 +4,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { store, settings, saveSettings } from './store.js';
 import { backend } from './backend.js';
 import { MAPS, MAP_IDS, trackShape } from './maps.js';
-import { CARS, CAR_IDS, PAINTS, UPGRADES, STAT_LABELS, carRadar, carScore, upCost, paintColor, setCarEnv } from './cars.js';
+import { CARS, CAR_IDS, PAINTS, PIGMENTS, MIX_MAX, MIX_PRICE, UPGRADES, STAT_LABELS, carRadar, carScore, upCost, paintColor, paintInfo, mixId, setCarEnv } from './cars.js';
 import { CHARS, CHAR_IDS, setCharEnv } from './characters.js';
 import { setWorldEnv } from './world.js';
 import { createLobby } from './lobby.js';
@@ -94,7 +94,7 @@ function open(name) {
     lobby.setView(name === 'chars' ? 'char' : side ? 'garage' : 'home');
     if (name === 'chars') ui.char = backend.profile.char;
     if (name === 'upgrade') ui.upCar = backend.profile.car;
-    if (side) ui.look = { car: backend.profile.car, paint: backend.profile.paint };
+    if (side) { ui.look = { car: backend.profile.car, paint: backend.profile.paint }; ui.mix = { mode: 'b', picks: [] }; }
     render();
     body.scrollTop = 0;
 }
@@ -223,15 +223,31 @@ function statView(id, up, cmp, cmpName) {
     </svg>${cmp ? `<p class="legend"><i></i>${cmpName}</p>` : ''}`;
 }
 
+/* 색 섞기: 물감을 2개 이상 고르면 바로 차에 칠해 보여 준다 */
+function mixBox() {
+    const { mode, picks } = ui.mix, id = mixId(mode, picks), info = id && paintInfo(id);
+    const hint = info ? `${info.name}${backend.profile.paints[id] ? ' · 이미 만든 색' : ` · ${MIX_PRICE} 코인`}` : picks.length ? '다른 색을 하나 더 고르세요' : `물감을 2~${MIX_MAX}개 고르세요. 같은 색을 두 번 넣으면 더 진해집니다`;
+    return `<div class="mix"><div class="mix-top"><h3>색 섞기</h3><div class="stat-tabs" role="group" aria-label="섞는 방식"><button data-act="mixmode:b" class="${mode === 'b' ? 'on' : ''}">한 색으로</button><button data-act="mixmode:g" class="${mode === 'g' ? 'on' : ''}">그라데이션</button></div></div>
+        <div class="mix-row">${Array.from({ length: MIX_MAX }, (_, i) => (picks[i] === undefined ? '<i></i>' : `<button data-act="unmix:${i}" style="background:${css(PIGMENTS[picks[i]].color)}" title="빼기" aria-label="${PIGMENTS[picks[i]].name} 빼기">×</button>`)).join('<span>+</span>')}<span>=</span><b style="background:${info ? info.shine : 'none'}"></b></div>
+        <p class="note">${hint}</p>
+        <div class="paints small">${PIGMENTS.map((q, i) => `<button data-act="mix:${i}" title="${q.name}" aria-label="${q.name} 넣기" style="background:${css(q.color)}" ${picks.length >= MIX_MAX ? 'disabled' : ''}></button>`).join('')}</div></div>`;
+}
+function remix() {
+    const id = mixId(ui.mix.mode, ui.mix.picks), y = body.scrollTop;
+    ui.look.paint = id || backend.profile.paint;                           // 아직 한 색뿐이면 지금 쓰는 색으로 보여 준다
+    render(); body.scrollTop = y;
+}
+
 /* 차고 + 상점 */
 function carPanel(shop) {
-    const p = backend.profile, L = ui.look, c = CARS[L.car], own = p.cars[L.car], ownP = p.paints[L.paint], paint = PAINTS[L.paint];
+    const p = backend.profile, L = ui.look, c = CARS[L.car], own = p.cars[L.car], ownP = p.paints[L.paint], paint = paintInfo(L.paint);
     lobby.setCar(L.car, paintColor(L.car, L.paint), p.char);
     const ids = shop ? CAR_IDS.filter(i => !p.cars[i]) : CAR_IDS;
     const need = (own ? 0 : c.price) + (ownP ? 0 : paint.price);
     const using = p.car === L.car && p.paint === L.paint;
     body.innerHTML = `<h3>${c.name}</h3>${statView(L.car, p.ups[L.car], L.car === p.car ? null : carRadar(p.car, p.ups[p.car]), '지금 타는 차 (' + CARS[p.car].name + ')')}
-        <h3>색상 · ${paint.name}</h3><div class="paints">${PAINTS.map(q => `<button data-act="paint:${q.id}" class="${q.id === L.paint ? 'on' : ''}" title="${q.name}" aria-label="${q.name}" style="background:${q.shine || css(q.color === null ? c.color : q.color)}">${p.paints[q.id] ? '' : `<small>${q.price}</small>`}</button>`).join('')}</div>
+        <h3>색상 · ${paint.name}</h3><div class="paints">${[...PAINTS, ...Object.keys(p.paints).map(paintInfo).filter(q => q.mix)].map(q => `<button data-act="paint:${q.id}" class="${q.id === L.paint ? 'on' : ''}" title="${q.name}" aria-label="${q.name}" style="background:${q.shine || css(q.color === null ? c.color : q.color)}">${p.paints[q.id] ? '' : `<small>${q.price}</small>`}</button>`).join('')}</div>
+        ${mixBox()}
         <h3>${shop ? '새 차 구입' : '내 차고'}</h3><div class="cars">${ids.length ? ids.map(i => `<button class="carc ${i === L.car ? 'on' : ''}" data-act="car:${i}"><i style="background:${css(CARS[i].color)}"></i><b>${CARS[i].name}</b><small>${CARS[i].desc}</small><em><span class="score">종합 ${carScore(i)}</span>${p.cars[i] ? (p.car === i ? '사용 중' : '보유') : `<i class="fa-solid fa-coins" style="color:var(--gold)"></i> ${won(CARS[i].price)}`}</em></button>`).join('') : '<p class="note">모든 차를 모았습니다!</p>'}</div>
         <div class="foot"><button class="act wide ${need ? 'gold' : 'main'}" data-act="take" ${!backend.canPay(need) || using ? 'disabled' : ''}>${using ? '지금 타는 차입니다' : need ? (!backend.canPay(need) ? `코인이 ${won(need - p.coins)}개 부족합니다` : `${won(need)} 코인으로 구입하고 타기`) : '이 차 타기'}</button></div>`;
 }
@@ -247,13 +263,16 @@ const ACT = {
     go(v) { open(v); },
     stat(v) { store.set('statView', v); const y = body.scrollTop; render(); body.scrollTop = y; },
     car(v) { ui.look.car = Number(v); const y = body.scrollTop; render(); body.scrollTop = y; },
-    paint(v) { ui.look.paint = Number(v); const y = body.scrollTop; render(); body.scrollTop = y; },
+    mix(v) { if (ui.mix.picks.length < MIX_MAX) ui.mix.picks.push(Number(v)); remix(); },
+    unmix(v) { ui.mix.picks.splice(Number(v), 1); remix(); },
+    mixmode(v) { ui.mix.mode = v; remix(); },
+    paint(v) { ui.mix.picks = []; ui.look.paint = PAINTS[v] ? Number(v) : v; const y = body.scrollTop; render(); body.scrollTop = y; },
     take() {
-        const p = backend.profile, L = ui.look, need = (p.cars[L.car] ? 0 : CARS[L.car].price) + (p.paints[L.paint] ? 0 : PAINTS[L.paint].price);
+        const p = backend.profile, L = ui.look, need = (p.cars[L.car] ? 0 : CARS[L.car].price) + (p.paints[L.paint] ? 0 : paintInfo(L.paint).price), newCar = !p.cars[L.car];
         if (!backend.pay(need)) return;
-        p.cars[L.car] = true; p.paints[L.paint] = true; p.car = L.car; p.paint = L.paint;
+        p.cars[L.car] = true; p.paints[L.paint] = true; p.car = L.car; p.paint = L.paint; ui.mix.picks = [];
         backend.save(); refresh(); render(); SFX.pad();
-        toast(need ? `${CARS[L.car].name} 구입 완료!` : `${CARS[L.car].name} 출전 준비!`);
+        toast(need ? `${newCar ? CARS[L.car].name : paintInfo(L.paint).name} 구입 완료!` : `${CARS[L.car].name} 출전 준비!`);
     },
     up(k) {
         const p = backend.profile, u = p.ups[ui.upCar] = p.ups[ui.upCar] || {}, lv = u[k] || 0;

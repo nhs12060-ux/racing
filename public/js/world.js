@@ -1159,8 +1159,12 @@ function buildScenery(mapId) {
     const horizon = new THREE.Color(cfg.horizon);
 
     // 산맥 2겹 (멀수록 안개색에 가깝게)
-    scene.add(buildMountainRing(930, 340, 7 + mapId * 13, cfg.mount, horizon, 0.5, 40));
-    scene.add(buildMountainRing(700, 190, 91 + mapId * 17, cfg.mount, horizon, 0.18, 26));
+    // 산자락은 능선보다 110 + 26 안쪽까지 내려오므로, 가장 먼 도로보다 확실히 바깥에 두른다
+    let far = 0;
+    roads.forEach(R => R.frames.forEach(f => { far = Math.max(far, Math.hypot(f.x, f.z) + f.w); }));
+    const ring = Math.max(700, far + 180);
+    scene.add(buildMountainRing(ring + 230, 340, 7 + mapId * 13, cfg.mount, horizon, 0.5, 40));
+    scene.add(buildMountainRing(ring, 190, 91 + mapId * 17, cfg.mount, horizon, 0.18, 26));
 
     // 구름
     const cloudTex = [0, 1, 2, 3].map(() => makeCloudTexture(cfg.cloud));
