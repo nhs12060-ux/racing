@@ -2,7 +2,10 @@
 import { settings } from './store.js';
 
 const keys = new Set();
-const touch = { left: false, right: false, gas: false, brake: false, drift: false, boost: false };
+const touch = { left: false, right: false, brake: false, drift: false, boost: false };
+/* 휴대폰·태블릿: 가속 버튼이 없고 항상 자동으로 가속한다 */
+const mobile = matchMedia('(pointer: coarse)');
+export const isMobile = () => mobile.matches;
 const typing = () => /^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName || '');
 const PLAY = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
 const handlers = {};
@@ -34,10 +37,11 @@ export function bindTouch() {
 }
 const any = (...c) => c.some(k => keys.has(k));
 export function readInput() {
-    const gasKey = any('ArrowUp', 'KeyW') || touch.gas;
+    const gasKey = any('ArrowUp', 'KeyW'), auto = settings.autoGas || mobile.matches;
     return {
         steer: (any('ArrowLeft', 'KeyA') || touch.left ? 1 : 0) - (any('ArrowRight', 'KeyD') || touch.right ? 1 : 0),
-        gasKey, auto: settings.autoGas, gas: gasKey || settings.autoGas,
+        gasKey, gas: gasKey || auto,
+        launch: gasKey || (mobile.matches && touch.boost),          // 스타트 부스터 준비: PC 는 가속 키, 휴대폰은 부스터 버튼
         brake: any('ArrowDown', 'KeyS') || touch.brake,
         drift: any('ShiftLeft', 'ShiftRight', 'KeyK') || touch.drift,
         boost: any('Space', 'KeyL') || touch.boost,

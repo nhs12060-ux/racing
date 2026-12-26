@@ -111,9 +111,9 @@ export class Race {
                 this.state = 'racing';
                 $('count').className = '';
                 // 스타트 부스터: 출발 직전에 가속을 누르면 튀어 나간다
-                if (inp.gasKey && this.gasSince !== undefined && this.gasSince < 0.7) { startBoost(k, 1); this.toast('스타트 부스터!'); SFX.boost(); }
+                if (inp.launch && this.gasSince !== undefined && this.gasSince < 0.7) { startBoost(k, 1); this.toast('스타트 부스터!'); SFX.boost(); }
             } else {
-                if (inp.gasKey) this.gasSince = this.gasSince === undefined ? 0 : this.gasSince + dt; else this.gasSince = undefined;
+                if (inp.launch) this.gasSince = this.gasSince === undefined ? 0 : this.gasSince + dt; else this.gasSince = undefined;
                 inp = { steer: inp.steer, idle: true };
             }
         }
@@ -163,7 +163,7 @@ export class Race {
         const k = this.kart, q = k.q, f = q ? q.R.frames[q.i] : this.world.frames[0];
         const inward = q ? wrap(Math.atan2(q.cx - k.x, q.cz - k.z) - k.yaw) : 0;
         const to = wrap(Math.atan2(f.tx, f.tz) - k.yaw) + (q && q.excess > -6 ? Math.sign(inward) * 0.4 : 0);
-        return { steer: Math.max(-1, Math.min(1, to * 2.5)), gas: k.s < 22, brake: k.s > 40, gasKey: false };
+        return { steer: Math.max(-1, Math.min(1, to * 2.5)), gas: k.s < 22, brake: k.s > 40 };
     }
 
     hitOthers() {

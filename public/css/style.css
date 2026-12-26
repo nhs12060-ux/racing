@@ -236,7 +236,7 @@ fieldset { border: 0; padding: 0; min-width: 0; } fieldset:disabled { opacity: .
   .touch > div { display: flex; gap: .7rem; }
   .touch > div:last-child { display: grid; grid-template-columns: repeat(2, auto); }
   .tbtn { min-width: 5.4rem; height: 4.2rem; border-radius: 1.2rem; font-weight: 900; font-size: 1rem; background: rgba(255, 255, 255, .78); color: #1a2440; border: 2px solid rgba(26, 36, 64, .55); box-shadow: 0 .2rem .7rem rgba(10, 18, 38, .4); touch-action: none; }
-  [data-touch=brake] { order: 1; } [data-touch=gas] { order: 2; } [data-touch=boost] { order: 3; } [data-touch=drift] { order: 4; }
+  .tbtn.brake { grid-area: 1 / 1; } .tbtn.boost { grid-area: 2 / 1; } .tbtn.drift { grid-area: 1 / 2 / 3 / 3; align-self: end; min-width: 6.9rem; height: 6.9rem; font-size: 1.25rem; }
   .tbtn.big { min-width: 6.9rem; height: 6.9rem; font-size: 2.3rem; }
   .tbtn.boost.ready { background: #2563ff; color: #fff; box-shadow: 0 0 1.2rem #38bdf8; }
   .tbtn.on { background: #9cd2ff; transform: scale(.95); }
