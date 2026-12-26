@@ -1,7 +1,7 @@
 // AI 레이서: 중심선을 따라 달리되 코너 감속 · 실수 · 부스터 · 드리프트 자세를 흉내 낸다
 import { CARS } from './cars.js';
 import { CHAR_IDS } from './characters.js';
-import { wrap } from './physics.js';
+import { touch, wrap } from './physics.js';
 
 export const LEVELS = {
     beginner: { label: '초보', mul: 0.89, corner: 0.43, minF: 0.66, cut: 0.35, pad: 0.35, boost: [16, 24], mistake: [5, 9], mistakeF: 0.55, catchUp: 1, slow: 0.9, wobble: 5.5, reaction: [0.3, 0.8], coin: 0.6 },
@@ -114,7 +114,8 @@ export class AiField {
         }
         a.pose = { x: mix(A.x, B.x) + nx * a.lat + a.fix.x, z: mix(A.z, B.z) + nz * a.lat + a.fix.z, gy, nx, nz, dir: heading, yaw: heading + a.slip, tilt };
     }
-    update(dt, elapsed, playerS) {
+    /* k: 플레이어 카트 (앞에 있으면 비켜 간다) */
+    update(dt, elapsed, playerS, k0) {
         const L = this.L, w = this.w;
         this.list.forEach(a => {
             if (elapsed < a.wait && !a.done) return;
@@ -155,6 +156,13 @@ export class AiField {
             const block = this.list.find(o => o !== a && o.road === a.road && o.s > a.s && o.s - a.s < 9 && Math.abs(o.lat - a.lat) < 3);
             const dodge = block ? (a.lat >= block.lat ? 5 : -5) : 0;
             let want = a.latT + inside + dodge;
+            if (k0 && Math.abs(k0.y - a.y) < 2.4) {
+                const p = a.pose, dx = k0.x - p.x, dz = k0.z - p.z, gap = dx * Math.sin(p.dir) + dz * Math.cos(p.dir), off = dx * p.nx + dz * p.nz;
+                if (gap > 0 && gap < 18 && Math.abs(off) < 3.4 && k0.s < a.v + 3) {
+                    const at = a.lat + off, s = off > 0 ? -1 : 1;
+                    want = Math.abs(at + s * 4) <= half || Math.abs(at + s * 4) < Math.abs(at - s * 4) ? at + s * 4 : at - s * 4;
+                }
+            }
             const pad = R.pads.find(o => ahead(o.i) >= 0 && ahead(o.i) < 15);          // 앞에 부스터 패드가 있으면 노린다
             if (pad) { if (a.padSeen !== pad) { a.padSeen = pad; a.padGo = Math.random() < L.pad; } if (a.padGo) want = pad.lat + dodge * 0.4; } else a.padSeen = null;
             if (a.plan) want = this.routes[a.plan].lat;                 // 고른 갈림길 입구 쪽으로 붙는다
@@ -165,18 +173,36 @@ export class AiField {
             }
             const target = Math.max(-half, Math.min(half, want));
             a.latV += ((target - a.lat) * (a.plan ? 2.4 : 1.7) - a.latV) * Math.min(1, dt * 4);
-            a.lat = Math.max(-half, Math.min(half, a.lat + a.latV * dt));
+            const lim = Math.max(half, Math.abs(a.lat));                // 밀려난 차는 순간이동하지 않고 스스로 돌아온다
+            a.lat = Math.max(-lim, Math.min(lim, a.lat + a.latV * dt));
             const drifting = Math.abs(k) > 0.016 && a.v > 30 && !a.air;
             a.drift = drifting;
             a.slip += ((drifting ? Math.sign(k) * Math.min(0.78, Math.abs(k) * 25) : -a.latV / Math.max(20, a.v) * 0.8) - a.slip) * Math.min(1, dt * 5);
             this.place(a, dt);
             if (!a.done && a.s >= 3 * this.len) { a.done = true; a.time = Math.round((elapsed - (a.s - 3 * this.len) / a.v) * 1000); }
         });
+        this.bump();
     }
-    /* 플레이어와 부딪혔을 때 받은 충격 */
+    /* AI 끼리도 서로 뚫지 못한다 */
+    bump() {
+        const A = this.list;
+        for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) {
+            const a = A[i], b = A[j], p = a.pose, q = b.pose;
+            if (Math.abs(a.y - b.y) > 2.4) continue;
+            const t = touch(p.x - q.x, p.z - q.z, p.yaw, q.yaw);
+            if (!t) continue;
+            const rel = (Math.sin(p.dir) * a.v - Math.sin(q.dir) * b.v) * t.nx + (Math.cos(p.dir) * a.v - Math.cos(q.dir) * b.v) * t.nz, w = b.weight / (a.weight + b.weight), J = Math.max(0, -1.3 * rel);
+            this.shove(a, { nx: t.nx, nz: t.nz, j: J * w, pen: t.pen * w });
+            this.shove(b, { nx: -t.nx, nz: -t.nz, j: J * (1 - w), pen: t.pen * (1 - w) });
+        }
+    }
+    /* 부딪혔을 때 받은 충격: 옆으로도 앞뒤로도 밀려난다 */
     shove(a, hit) {
         const p = a.pose, side = hit.nx * p.nx + hit.nz * p.nz, along = hit.nx * Math.sin(p.dir) + hit.nz * Math.cos(p.dir);
-        a.latV += side * Math.min(20, hit.j * 0.7 + 3); a.lat += side * hit.pen;
-        a.v = Math.max(0, a.v + along * hit.j * 0.7);
+        const R = this.routes[a.road], f = R.frames[Math.floor(this.at(a))], lim = Math.max(0.6, f.w - 1.8), push = along * hit.pen;
+        a.latV += side * Math.min(20, hit.j * 0.7 + 3); a.lat = Math.max(-lim, Math.min(lim, a.lat + side * hit.pen));
+        a.v = Math.max(0, a.v + along * hit.j * 0.8);
+        if (a.road) a.u = Math.max(0, Math.min(R.total, a.u + push)); else a.s += push;
+        this.place(a, 0);
     }
 }

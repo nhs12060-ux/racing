@@ -207,7 +207,8 @@ function buildCornerSigns(R) {
         if (R.railMask[side > 0 ? 1 : 0][(i + 2) % n]) continue;
         const off = side * (f.w + 1.3);
         const x = f.x + f.nx * off, z = f.z + f.nz * off;
-        if (blockedAt(x, z, f.by, i + 2)) continue;
+        // 판 전체(폭 6.4)가 다른 길에서 떨어져 있어야 세운다. 가운데만 보면 지름길로 끝이 튀어나온다
+        if ([-4, -2, 0, 2, 4].some(d => blockedAt(x + f.tx * d, z + f.tz * d, f.by, i + 2))) continue;
         lists[turn > 0 ? 1 : -1].push({ x, z, y: f.by + off * f.b + 3.6, r: Math.atan2(-f.nx * side, -f.nz * side) });
     }
     [1, -1].forEach(d => {
@@ -493,14 +494,18 @@ function roadTexture(cfg) {
 function buildDeck(R, cfg) {
     const runs = []; let cur = [];
     const n = R.n, high = i => { const f = R.frames[i]; return Math.max(f.y - Math.abs(f.b) * f.w - groundAt(f.x, f.z), f.y - f.by) > 0.6 || Math.abs(f.b) > 0.012; };
-    for (let i = 0; i <= (R.closed ? n : n - 1); i++) { if (high(i % n)) cur.push(R.frames[i % n]); else if (cur.length) { runs.push(cur); cur = []; } }
+    for (let i = 0; i <= (R.closed ? n : n - 1); i++) { if (high(i % n)) cur.push(i % n); else if (cur.length) { runs.push(cur); cur = []; } }
     if (cur.length) runs.push(cur);
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: cfg.neon ? 0.4 : 0.05, side: THREE.DoubleSide, envMap: worldEnv, envMapIntensity: 0.3 });
     const c1 = cfg.neon ? 0x2a3272 : cfg.dark ? 0x3b4263 : 0x9aa0ab, c2 = cfg.neon ? 0x171b45 : cfg.dark ? 0x23283f : 0x6a707c;
-    runs.forEach(run => {
-        if (run.length < 2) return;
+    // 갈림길처럼 다른 길과 이어지는 쪽은 테두리가 그 길 위로 튀어나오지 않게 도로 밑으로 접어 넣는다 (앞뒤 한 칸까지)
+    const wrapI = i => (R.closed ? (i + n) % n : Math.max(0, Math.min(n - 1, i))), tuck = [0, 1].map(s => R.frames.map((_, i) => R.railMask[s][i] || R.railMask[s][wrapI(i - 1)] || R.railMask[s][wrapI(i + 1)]));
+    const lip = (f, i, s) => { const w = f.w; return tuck[s > 0 ? 1 : 0][i] ? [[s * (w - 0.4), -0.5], [s * (w - 0.4), -0.7], [s * (w - 0.4), -0.9]] : [[s * w, 0.05], [s * (w + 0.9), 0.05], [s * (w + 0.9), -0.9]]; };
+    runs.forEach(ids => {
+        if (ids.length < 2) return;
+        const run = ids.map(i => R.frames[i]);
         // 가장자리 난간 받침 → 비스듬한 옆면 → 가운데가 두꺼운 상자 거더
-        const m = new THREE.Mesh(sweep(run, f => [[f.w, 0.05], [f.w + 0.9, 0.05], [f.w + 0.9, -0.9], [f.w * 0.55, -1.5], [f.w * 0.42, -2.6], [-f.w * 0.42, -2.6], [-f.w * 0.55, -1.5], [-f.w - 0.9, -0.9], [-f.w - 0.9, 0.05], [-f.w, 0.05]], k => (k > 2 && k < 7 ? c2 : c1)), mat);
+        const m = new THREE.Mesh(sweep(run, (f, k) => [...lip(f, ids[k], 1), [f.w * 0.55, -1.5], [f.w * 0.42, -2.6], [-f.w * 0.42, -2.6], [-f.w * 0.55, -1.5], ...lip(f, ids[k], -1).reverse()], k => (k > 2 && k < 7 ? c2 : c1)), mat);
         m.castShadow = true;
         scene.add(m);
     });

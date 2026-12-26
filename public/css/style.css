@@ -188,6 +188,13 @@ kbd { display: inline-block; padding: .1rem .55rem; border-radius: .45rem; backg
 .touch { display: none; }
 #count { position: fixed; inset: 0; z-index: 12; display: none; place-items: center; pointer-events: none; padding-bottom: 18vh; }
 #count.show { display: grid; }
+/* 스타트 부스터 타이밍 (초록 칸 = 마지막 0.7초 / 3초) */
+#launch { position: fixed; z-index: 12; left: 50%; bottom: 9.5rem; transform: translateX(-50%); width: min(24rem, 62vw); text-align: center; pointer-events: none; }
+#launch b { display: inline-block; padding: .35rem 1.1rem; border-radius: 99px; font-size: 1.15rem; font-weight: 900; color: #fff; background: rgba(16, 26, 48, .82); white-space: nowrap; }
+#launch div { position: relative; height: 1.3rem; margin-top: .5rem; border-radius: 99px; border: 3px solid #fff; background: linear-gradient(90deg, #24345f 76.7%, #22c55e 76.7%); box-shadow: 0 .3rem 1rem rgba(0, 20, 70, .45); }
+#launch i { position: absolute; top: -.55rem; bottom: -.55rem; width: .5rem; margin-left: -.25rem; border-radius: 99px; background: #ffd21f; border: 2px solid #1a2440; }
+#launch.l-go b { background: #16a34a; font-size: 1.6rem; animation: pop .25s; } #launch.l-go div { box-shadow: 0 0 1.6rem #4ade80; }
+#launch.l-ok b { background: #2563ff; } #launch.l-early b { background: #be123c; }
 #count b { font-size: 9rem; font-weight: 900; font-style: italic; color: #fff; text-shadow: 0 .5rem 0 #1f6bff, 0 1rem 2rem rgba(0, 30, 110, .6); animation: pop .5s cubic-bezier(.2, 1.6, .4, 1); }
 @keyframes pop { from { transform: scale(2.4); opacity: 0; } }
 
@@ -238,6 +245,7 @@ fieldset { border: 0; padding: 0; min-width: 0; } fieldset:disabled { opacity: .
   .tbtn { min-width: 5.4rem; height: 4.2rem; border-radius: 1.2rem; font-weight: 900; font-size: 1rem; background: rgba(255, 255, 255, .78); color: #1a2440; border: 2px solid rgba(26, 36, 64, .55); box-shadow: 0 .2rem .7rem rgba(10, 18, 38, .4); touch-action: none; }
   .tbtn.brake { grid-area: 1 / 1; } .tbtn.boost { grid-area: 2 / 1; } .tbtn.drift { grid-area: 1 / 2 / 3 / 3; align-self: end; min-width: 6.9rem; height: 6.9rem; font-size: 1.25rem; }
   .tbtn.big { min-width: 6.9rem; height: 6.9rem; font-size: 2.3rem; }
+  .tbtn.boost.cue { background: #22c55e; color: #fff; box-shadow: 0 0 1.6rem #4ade80; transform: scale(1.1); }
   .tbtn.boost.ready { background: #2563ff; color: #fff; box-shadow: 0 0 1.2rem #38bdf8; }
   .tbtn.on { background: #9cd2ff; transform: scale(.95); }
   .dial { bottom: auto; top: 13rem; right: 1.2rem; width: 6rem; height: 6rem; } .dial b { font-size: 1.8rem; }
@@ -245,6 +253,7 @@ fieldset { border: 0; padding: 0; min-width: 0; } fieldset:disabled { opacity: .
   #minimap { width: 100px; height: 100px; }
 }
 @media (max-width: 760px) and (orientation: portrait) {
+  #launch { bottom: 20.5rem; width: 82vw; } #launch b { font-size: 1.05rem; }
   .logo { top: 3%; } .logo span { font-size: 2.7rem; } .logo i { font-size: 2.2rem; } .logo em { font-size: 2rem; margin-left: 3.6rem; }
   .profile { top: 13%; right: 4%; left: 4%; }
   .menu { left: 4%; right: 4%; width: auto; } .pick { display: none; } .net { bottom: auto; top: 27%; left: 4%; }

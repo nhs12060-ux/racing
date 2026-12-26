@@ -310,5 +310,5 @@ export function extraParts({ V, mix, ss, curve, onHead, onTorso, SKIN, WHITE, BL
     }
     /* 발이 커서 서 있을 때 서로 겹치지 않게 벌린다 */
     const spread = { 4: 0.075, 5: 0.03 };
-    return { heads, wear, torso, sleeve, hand, shoe, leg, tail, spread };
+    return { heads, wear, torso, sleeve, hand, shoe, leg, tail, spread, tools: { puck, ring, facing, cuff, poly, scaled } };
 }

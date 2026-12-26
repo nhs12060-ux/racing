@@ -3,12 +3,13 @@ import * as THREE from 'three';
 import { createWorld, disposeTree, ParticleSystem, makeNameLabel } from './world.js';
 import { MAPS, trackShape } from './maps.js';
 import { CARS, buildCar, carStats, paintColor } from './cars.js';
-import { createKart, stepKart, slipOf, wrap, collide, startBoost, respawn, KMH } from './physics.js';
+import { createKart, stepKart, slipOf, wrap, collide, separate, startBoost, respawn, KMH } from './physics.js';
 import { AiField } from './ai.js';
-import { readInput, clearInput } from './input.js';
+import { readInput, clearInput, isMobile } from './input.js';
 import { SFX } from './audio.js';
 
 export const LAPS = 3;
+const LAUNCH = 0.7;          // 출발 전 이 시간(초) 안에 가속을 누르면 스타트 부스터
 const $ = id => document.getElementById(id);
 export const fmt = ms => {
     if (ms == null || !isFinite(ms)) return '--:--.---';
@@ -111,21 +112,23 @@ export class Race {
                 this.state = 'racing';
                 $('count').className = '';
                 // 스타트 부스터: 출발 직전에 가속을 누르면 튀어 나간다
-                if (inp.launch && this.gasSince !== undefined && this.gasSince < 0.7) { startBoost(k, 1); this.toast('스타트 부스터!'); SFX.boost(); }
+                this.showLaunch(false);
+                if (inp.launch && this.launchAt <= LAUNCH) { startBoost(k, 1); this.toast('스타트 부스터!'); SFX.boost(); }
             } else {
-                if (inp.launch) this.gasSince = this.gasSince === undefined ? 0 : this.gasSince + dt; else this.gasSince = undefined;
+                if (!inp.launch) this.launchAt = undefined; else if (this.launchAt === undefined) this.launchAt = this.count;   // 누른 순간의 남은 시간
+                this.showLaunch(true);
                 inp = { steer: inp.steer, idle: true };
             }
         }
         if (this.state !== 'countdown') {
             this.elapsed = this.mode === 'multi' ? Math.max(0, (this.now() - this.startsAt) / 1000) : this.elapsed + dt;
             if (this.state === 'finished') inp = this.autopilot();
+            if (this.ai) this.ai.update(dt, this.elapsed, this.playerS(), k);
             const bx = k.x, bz = k.z;
             stepKart(k, inp, dt, this.world, (e, v) => this.event(e, v));
             this.hitOthers();
             if (this.state === 'racing') { this.checkPads(now); this.progress(dt, bx, bz); this.rescue(dt, inp); }
         }
-        if (this.ai && this.state !== 'countdown') this.ai.update(dt, this.elapsed, this.playerS());
         this.rivals(dt);
         if (this.mode === 'multi') { this.syncRemotes(); this.send(dt); }
         this.pose(dt, inp);
@@ -133,7 +136,7 @@ export class Race {
         this.moveCamera(dt, inp);
         this.world.update(now, dt, this.camera, k);
         const race = this.state === 'racing';
-        SFX.engineUpdate(this.state === 'countdown' ? (this.gasSince !== undefined ? 0.7 : 0.15) : Math.min(1.7, Math.abs(k.s) / k.c.top), k.boostT > 0, true);
+        SFX.engineUpdate(this.state === 'countdown' ? (this.launchAt !== undefined ? 0.7 : 0.15) : Math.min(1.7, Math.abs(k.s) / k.c.top), k.boostT > 0, true);
         SFX.driftUpdate(race && !k.air ? Math.max(k.drifting ? 0.35 : 0, Math.min(1, (Math.abs(slipOf(k)) - 0.15) * 1.6)) * (Math.abs(k.s) > 10 ? 1 : 0) : 0);
         this.drawHud();
     }
@@ -146,6 +149,19 @@ export class Race {
         el.innerHTML = `<b>${label}</b>`;
         if (label === 'GO!') { SFX.beep('go'); } else if (label !== '준비') SFX.beep(1);
         if (label === 'GO!') { el.className = 'show'; setTimeout(() => { if (!this.dead) el.className = ''; }, 700); }
+    }
+
+    /* 스타트 부스터 안내: 눈금이 초록 칸에 들어오면 누른다 */
+    showLaunch(on) {
+        const el = $('launch'), at = this.launchAt, open = this.count <= LAUNCH, key = isMobile() ? '부스터 버튼' : '↑ 키';
+        const st = !on ? 'hide' : at === undefined ? (open ? 'go' : 'wait') : at > LAUNCH ? 'early' : 'ok';
+        if (on) el.querySelector('i').style.left = `${Math.max(0, Math.min(1, 1 - this.count / 3)) * 100}%`;
+        if (st === this.launchSt) return;
+        this.launchSt = st;
+        el.className = on ? 'l-' + st : 'hide';
+        el.querySelector('b').textContent = { wait: `스타트 부스터: 초록 칸에서 ${key}!`, go: `지금! ${key} 꾹!`, early: '너무 빨라요! 뗐다가 다시', ok: '좋아요! 그대로 꾹!', hide: '' }[st];
+        document.querySelector('.tbtn.boost').classList.toggle('cue', st === 'go');
+        if (st === 'go') SFX.check(3);
     }
 
     event(e, v) {
@@ -168,11 +184,20 @@ export class Race {
 
     hitOthers() {
         const k = this.kart, ev = (e, v) => this.event(e, v);
+        const body = (x, y, z, yaw, dir, v, weight, rel) => ({ x, y, z, yaw, vx: Math.sin(dir) * v, vz: Math.cos(dir) * v, weight, rel });
         if (this.ai) this.ai.list.forEach(a => {
-            const p = a.pose, h = collide(k, { x: p.x, y: a.y, z: p.z, vx: Math.sin(p.dir) * a.v, vz: Math.cos(p.dir) * a.v, weight: a.weight }, ev);
-            if (h) this.ai.shove(a, h);
+            const at = rel => { const p = a.pose; return body(p.x, a.y, p.z, p.yaw, p.dir, a.v, a.weight, rel); };
+            const h = collide(k, at(a.rel), ev);
+            if (h) { this.ai.shove(a, h); separate(k, at()); }
+            a.rel = Math.abs(k.y - a.y) > 2.4 ? null : { x: k.x - a.pose.x, z: k.z - a.pose.z };
         });
-        this.remotes.forEach(r => { if (r.p && !r.done) collide(k, { x: r.p.x, y: r.p.y, z: r.p.z, vx: Math.sin(r.p.d) * r.p.s, vz: Math.cos(r.p.d) * r.p.s, weight: (CARS[r.car] || CARS[1]).weight }, ev); });
+        // 온라인 상대는 여기서 밀 수 없으므로 겹친 만큼 내가 모두 비켜난다 (상대 화면에서는 상대가 비켜난다)
+        this.remotes.forEach(r => {
+            const p = r.p;
+            if (!p || r.left || r.gone) return;
+            collide(k, body(p.x, p.y, p.z, p.w, p.d, p.s, (CARS[r.car] || CARS[1]).weight, r.rel), ev, 1);
+            r.rel = Math.abs(k.y - p.y) > 2.4 ? null : { x: k.x - p.x, z: k.z - p.z };
+        });
     }
 
     checkPads(now) {
@@ -231,7 +256,7 @@ export class Race {
                 if (pr > n * 0.4 && pr < n * 0.8) this.mid = true;
                 if (this.mid && pr >= n - 30) this.ready = true;
                 const g = this.world.gates[this.gate || 0];               // 체크포인트 관문
-                if (g !== undefined && pr >= g && pr < g + 40) { this.gate = (this.gate || 0) + 1; SFX.check(this.gate); this.toast(`체크포인트 ${this.gate}/${this.world.gates.length}  ${fmt(this.elapsed * 1000 - this.lapStart)}`); }
+                if (g !== undefined && pr >= g && pr < g + 40) { this.gate = (this.gate || 0) + 1; SFX.check(this.gate); }
             }
             const f = F[pr];
             const back = Math.sin(k.dir) * f.tx + Math.cos(k.dir) * f.tz < -0.35 && k.s > 8;
@@ -303,6 +328,8 @@ export class Race {
                 p = { ...a, x: a.x + Math.sin(a.d) * a.s * e, z: a.z + Math.cos(a.d) * a.s * e };
             }
             r.p = p;
+            r.gone = !!r.done && t - B[B.length - 1].t > 2000;         // 완주하고 결과 화면으로 나간 차는 길에서 치운다
+            r.mesh.visible = !r.gone;
             r.mesh.position.set(p.x, p.y, p.z);
             r.mesh.rotation.y = p.w;
             const slip = wrap(p.w - p.d);
@@ -461,6 +488,7 @@ export class Race {
         this.dead = true;
         SFX.stopBgm(); SFX.engineStop(); SFX.driftStop();
         $('count').className = '';
+        this.showLaunch(false);
         $('wrong').classList.add('hide');
         $('hud').classList.remove('boost', 'drift');
         disposeTree(this.scene);

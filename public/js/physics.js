@@ -241,23 +241,65 @@ export function respawn(k, ev) {
     ev('respawn');
 }
 
-/* 카트끼리 충돌: 운동량 교환. 무게가 가벼울수록 많이 밀린다. o = {x,y,z,vx,vz,weight} → 상대가 받을 충격을 돌려준다 */
-export function collide(k, o, ev) {
+/* ───────── 카트끼리 충돌 ─────────
+   차 모양은 앞뒤로 긴 알약: 가운데 선분(앞뒤 BODY.h)에서 BODY.r 만큼 부푼 모양 */
+export const BODY = { h: 1.05, r: 1.35 };
+/* b 에서 본 a 의 위치 (dx,dz) 와 두 차의 방향 → 겹쳤으면 {nx,nz: b→a 로 미는 방향, pen: 겹친 깊이} */
+export function touch(dx, dz, ya, yb) {
+    const D = BODY.r * 2, reach = D + BODY.h * 2, d2 = dx * dx + dz * dz;
+    if (d2 >= reach * reach) return null;
+    const ax = Math.sin(ya) * BODY.h, az = Math.cos(ya) * BODY.h, bx = Math.sin(yb) * BODY.h, bz = Math.cos(yb) * BODY.h, h2 = BODY.h * BODY.h;
+    let best = 1e9, nx = 0, nz = 0;
+    const near = (px, pz, sx, sz, sign) => {                       // 점 (px,pz) 와 원점 중심 선분 ±(sx,sz)
+        const t = Math.max(-1, Math.min(1, (px * sx + pz * sz) / h2)), x = px - sx * t, z = pz - sz * t, d = Math.hypot(x, z);
+        if (d < best) { best = d; nx = x * sign; nz = z * sign; }
+    };
+    near(dx + ax, dz + az, bx, bz, 1); near(dx - ax, dz - az, bx, bz, 1);
+    near(bx - dx, bz - dz, ax, az, -1); near(-bx - dx, -bz - dz, ax, az, -1);
+    if (best >= D) return null;
+    const det = ax * bz - az * bx;
+    if (best < 0.02 || (Math.abs(det) > 1e-4 && Math.abs((dx * bz - dz * bx) / det) < 1 && Math.abs((dx * az - dz * ax) / det) < 1)) {   // 가운데 선끼리 겹칠 만큼 깊다
+        const d = Math.sqrt(d2);
+        return d > 0.05 ? { nx: dx / d, nz: dz / d, pen: D } : { nx: bz / BODY.h, nz: -bx / BODY.h, pen: D };
+    }
+    return { nx: nx / best, nz: nz / best, pen: D - best };
+}
+/* 지난 프레임의 상대 위치(rel)부터 지금까지 훑어, 한 프레임 사이에 뚫고 지나간 충돌도 잡는다 */
+function contact(k, o) {
+    const x = k.x - o.x, z = k.z - o.z, now = touch(x, z, k.yaw, o.yaw), p = o.rel;
+    if (!p) return now;
+    const mx = x - p.x, mz = z - p.z, len = Math.hypot(mx, mz);
+    if (len < 0.4 || len > 14) return now;                          // 순간이동(복귀)은 훑지 않는다
+    const n = Math.ceil(len / 0.4);
+    for (let i = 0; i < n; i++) {
+        const qx = p.x + mx * i / n, qz = p.z + mz * i / n, t = touch(qx, qz, k.yaw, o.yaw);
+        if (!t) continue;
+        if (now ? now.nx * t.nx + now.nz * t.nz > 0.3 : x * t.nx + z * t.nz > 0) return now;      // 같은 쪽에 있으면 뚫은 것이 아니다
+        const pen = t.pen - ((x - qx) * t.nx + (z - qz) * t.nz);
+        return pen > 0 ? { nx: t.nx, nz: t.nz, pen } : now;
+    }
+    return now;
+}
+/* 운동량 교환: 가벼울수록 많이 밀린다. o = {x,y,z,yaw,vx,vz,weight,rel}, share: 겹친 깊이 중 내가 비켜날 몫 → 상대가 받을 충격을 돌려준다 */
+export function collide(k, o, ev, share) {
     if (Math.abs(k.y - o.y) > 2.4) return null;
-    const dx = k.x - o.x, dz = k.z - o.z, d = Math.hypot(dx, dz), R = 2.65;
-    if (d >= R) return null;
-    const nx = d > 0.01 ? dx / d : 1, nz = d > 0.01 ? dz / d : 0;
-    const mine = o.weight / (k.c.weight + o.weight);
-    const pen = R - d;
-    k.x += nx * pen * mine; k.z += nz * pen * mine;
+    const t = contact(k, o);
+    if (!t) return null;
+    const { nx, nz, pen } = t, mine = o.weight / (k.c.weight + o.weight), move = share === undefined ? mine : share;
+    k.x += nx * pen * move; k.z += nz * pen * move;
     const vx = Math.sin(k.dir) * k.s, vz = Math.cos(k.dir) * k.s;
-    const rel = (vx - o.vx) * nx + (vz - o.vz) * nz;
+    const rel = (vx - o.vx) * nx + (vz - o.vz) * nz, hit = { nx: -nx, nz: -nz, j: 0, pen: pen * (1 - move) };
     if (rel < 0) {
         const j = -1.5 * rel;
         setVelocity(k, vx + nx * j * mine * 0.6, vz + nz * j * mine * 0.6);
         k.shoveX += nx * j * mine * 0.5; k.shoveZ += nz * j * mine * 0.5;
         if (rel < -6 && k.wallCool <= 0) { k.wallCool = 0.3; ev('bump', -rel); }
-        return { nx: -nx, nz: -nz, j: j * (1 - mine), pen: pen * (1 - mine) };
+        hit.j = j * (1 - mine);
     }
-    return { nx: -nx, nz: -nz, j: 0, pen: pen * (1 - mine) };
+    return hit;
+}
+/* 상대가 벽에 막혀 덜 비켜났으면 남은 깊이만큼 내가 마저 물러난다 */
+export function separate(k, o) {
+    const t = Math.abs(k.y - o.y) > 2.4 ? null : touch(k.x - o.x, k.z - o.z, k.yaw, o.yaw);
+    if (t) { k.x += t.nx * t.pen; k.z += t.nz * t.pen; }
 }
