@@ -177,7 +177,7 @@ export class AiField {
             a.lat = Math.max(-lim, Math.min(lim, a.lat + a.latV * dt));
             const drifting = Math.abs(k) > 0.016 && a.v > 30 && !a.air;
             a.drift = drifting;
-            a.slip += ((drifting ? Math.sign(k) * Math.min(0.78, Math.abs(k) * 25) : -a.latV / Math.max(20, a.v) * 0.8) - a.slip) * Math.min(1, dt * 5);
+            a.slip += ((drifting ? Math.sign(k) * Math.min(0.86, Math.abs(k) * 27.5) : -a.latV / Math.max(20, a.v) * 0.8) - a.slip) * Math.min(1, dt * 5);
             this.place(a, dt);
             if (!a.done && a.s >= 3 * this.len) { a.done = true; a.time = Math.round((elapsed - (a.s - 3 * this.len) / a.v) * 1000); }
         });
