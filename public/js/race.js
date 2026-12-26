@@ -436,7 +436,8 @@ export class Race {
         const kmh = Math.round(Math.abs(k.s) * KMH);
         $('hud-speed').textContent = kmh;
         $('dial').style.setProperty('--v', Math.min(1, kmh / 240));
-        $('gauge').style.width = (k.nitro >= 2 ? 100 : k.gauge) + '%';
+        $('gauge').style.width = k.gauge + '%';
+        $('charge').textContent = k.nitro >= 2 ? 'MAX' : 'DRIFT';
         $('nitro').dataset.n = k.nitro;
         $('hud').classList.toggle('boost', k.boostT > 0);
         $('hud').classList.toggle('drift', k.drifting);

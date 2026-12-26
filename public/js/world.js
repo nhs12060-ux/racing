@@ -510,17 +510,17 @@ function buildRoadMeshes(R, cfg, mats) {
     const base = R.id === 0 ? 0 : 0.03, cut = R.kind === 'cut', neon = cfg.neon, w = f => f.w, F = R.frames;
     const mask = (i, s) => R.mask[s > 0 ? 1 : 0][i];
     const C = (hex, l = 0) => new THREE.Color(hex).offsetHSL(0, 0, l), asphalt = C(cfg.road, cfg.neon ? 0.03 : 0.05);
-    // 구간마다 다른 노면: 좁은 다리는 판자/강판, 넓은 광장은 밝은 타일, 지름길은 흙길
+    // 구간마다 다른 노면: 좁은 다리는 판자/강판, 넓은 광장은 밝은 타일. 지름길·갈림길은 본선과 같은 색
     const kinds = {
         main: [asphalt, C(cfg.road, cfg.neon ? 0.045 : 0.065)], bridge: neon ? [C(0x2b3a86), C(0x22306e)] : cfg.dark ? [C(0x4a5270), C(0x424a66)] : [C(0xa9805a), C(0x97704c)],
-        plaza: [C(cfg.road, 0.13), C(cfg.road, 0.07)], cut: neon ? [C(0x5a3a9a), C(0x4a2f86)] : [C(0x8a6a44), C(0x7f613e)], upper: [C(cfg.road, 0.09), C(cfg.road, 0.075)]
+        plaza: [C(cfg.road, 0.13), C(cfg.road, 0.07)]
     };
-    const kind = i => (cut ? 'cut' : R.kind === 'upper' ? 'upper' : F[i].w < 12.6 && R.id === 0 ? 'bridge' : F[i].w > 20.5 ? 'plaza' : 'main');
+    const kind = i => (R.id ? 'main' : F[i].w < 12.6 ? 'bridge' : F[i].w > 20.5 ? 'plaza' : 'main');
     const road = buildRibbon(R, f => -f.w, w, 0.08 + base, i => { const k = kind(i); return kinds[k][k === 'plaza' ? (i >> 1) % 2 : i % 2]; }, mats.road[R.id === 0 ? 0 : 1]);
     road.receiveShadow = true;
     scene.add(road);
 
-    const white = C(cut ? 0xe7d3a8 : 0xffffff), nA = neon && C(neon[0]), nB = neon && C(neon[1]);
+    const white = C(0xffffff), nA = neon && C(neon[0]), nB = neon && C(neon[1]);
     [1, -1].forEach(s => {
         const line = neon ? (s > 0 ? nA : nB) : white;
         scene.add(buildRibbon(R, f => s * (f.w - 2.0), f => s * (f.w - 1.45), 0.12 + base, i => (mask(i, s) ? null : line), neon ? mats.line : mats.paint));
@@ -531,9 +531,9 @@ function buildRoadMeshes(R, cfg, mats) {
         scene.add(buildRibbon(R, () => -0.22, () => 0.22, 0.11 + base, i => ((i % 6) < 3 ? dash : null), mats.paint));
         // 넓은 구간엔 차선을 더 긋는다
         [1, -1].forEach(s => scene.add(buildRibbon(R, f => s * f.w * 0.5 - 0.14, f => s * f.w * 0.5 + 0.14, 0.11 + base, i => (F[i].w > 16.5 && (i % 4) < 2 && !mask(i, s) ? lane : null), mats.paint)));
-        const cA = C(cfg.curb[0]), cB = C(cfg.curb[1]);
-        [1, -1].forEach(s => scene.add(buildRibbon(R, f => s * (f.w - 1.3), f => s * (f.w - 0.1), 0.1 + base, i => (mask(i, s) ? null : (i % 2 ? cA : cB)), mats.curb)));
     }
+    const cA = C(cfg.curb[0]), cB = C(cfg.curb[1]);
+    [1, -1].forEach(s => scene.add(buildRibbon(R, f => s * (f.w - 1.3), f => s * (f.w - 0.1), 0.1 + base, i => (mask(i, s) ? null : (i % 2 ? cA : cB)), mats.curb)));
     buildDeck(R, cfg);
 
     // 방호벽 + 금속 난간 (다른 도로와 이어지는 곳은 끊는다)
@@ -544,7 +544,7 @@ function buildRoadMeshes(R, cfg, mats) {
         const whole = R.closed && F.every((_, i) => on(i));
         for (let q = 0; q < n; q++) { const i = (start + q) % n; if (on(i)) cur.push(F[i]); else if (cur.length) { runs.push(cur); cur = []; } }
         if (cur.length) runs.push(cur);
-        const cw = C(neon ? 0x2c3576 : cut ? 0xb58a58 : cfg.dark ? 0x7d86a8 : 0xd8dce4), cs = C(cfg.curb[0]);
+        const cw = C(neon ? 0x2c3576 : cfg.dark ? 0x7d86a8 : 0xd8dce4), cs = C(cfg.curb[0]);
         runs.forEach(run => {
             if (run.length < 2) return;
             const wall = new THREE.Mesh(sweep(run, f => [[s * f.w, -0.1], [s * (f.w + 0.12), 0.35], [s * (f.w + 0.3), 0.95], [s * (f.w + 0.62), 0.95], [s * (f.w + 0.85), -0.4]], (k, i) => (!neon && k > 0 && k < 3 && (i >> 2) % 4 === 0 ? cs : cw), whole, R.id === 0), mats.wall);

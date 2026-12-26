@@ -10,6 +10,7 @@ export const KMH = 2.133;
 export const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const STEP = 1 / 120;
+const MAX_NITRO = 2, TURN_CHARGE = 0.16;                     // 부스터 최대 개수, 일반 코너링 충전 속도(드리프트의 16%)
 
 export function createKart(stats, pose) {
     return {
@@ -131,12 +132,14 @@ function sub(k, inp, gas, dt, W, ev) {
     }
 
     /* ── 5. 드리프트 게이지 → 부스터 충전 ── */
-    if (k.drifting) {
-        k.gauge += c.gauge * Math.min(1, Math.abs(slip) / 0.45) * dt;
-        if (k.gauge >= 100) {
-            if (k.nitro < 2) { k.nitro++; k.gauge -= 100; ev('charge'); }
-            else k.gauge = 100;
+    if (k.nitro >= MAX_NITRO) k.gauge = 0;                   // 꽉 찼으면 더 모으지 않는다. 하나 쓰면 0 부터 다시
+    else {
+        if (k.drifting) k.gauge += c.gauge * Math.min(1, Math.abs(slip) / 0.45) * dt;
+        else if (!k.air && k.s > 20) {                       // 드리프트 없이도 타이어가 버틸 만큼 세게 돌면 조금씩 모인다
+            const load = Math.abs(k.r) * v / gripMax;
+            k.gauge += c.gauge * TURN_CHARGE * clamp((load - 0.4) / 0.5, 0, 1) * dt;
         }
+        if (k.gauge >= 100) { k.nitro++; k.gauge = k.nitro >= MAX_NITRO ? 0 : k.gauge - 100; ev('charge'); }
     }
 
     /* ── 6. 이동 + 지면 ── */

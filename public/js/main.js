@@ -144,7 +144,7 @@ const VIEWS = {
             <button class="act wide" data-act="go:account"><i class="fa-solid fa-user"></i> ${backend.guest ? '로그인 / 회원가입' : '계정 관리'}</button></div>
             <div><h3>조작법</h3><div class="keys">
             <span><kbd>←</kbd> <kbd>→</kbd></span><span>핸들</span><span><kbd>↑</kbd></span><span>가속</span><span><kbd>↓</kbd></span><span>브레이크 · 후진</span>
-            <span><kbd>Shift</kbd> + <kbd>←</kbd><kbd>→</kbd></span><span>드리프트 (게이지가 차면 부스터 충전, 최대 2개)</span><span><kbd>Space</kbd></span><span>부스터</span>
+            <span><kbd>Shift</kbd> + <kbd>←</kbd><kbd>→</kbd></span><span>드리프트 (게이지가 차면 부스터 충전, 최대 2개 · 그냥 코너를 돌아도 조금씩 충전)</span><span><kbd>Space</kbd></span><span>부스터</span>
             <span><kbd>C</kbd></span><span>뒤 보기</span><span><kbd>R</kbd></span><span>조금 뒤에서 원래 방향으로 다시 출발</span><span><kbd>Esc</kbd></span><span>일시정지 (달리는 동안 숨긴 마우스 커서도 다시 나옵니다)</span><span><kbd>M</kbd></span><span>소리 켜기 · 끄기</span></div>
             <p class="note" style="margin-top:1rem"><b>휴대폰</b> · 가속은 자동입니다. 화면 왼쪽 화살표로 핸들, 오른쪽 버튼으로 드리프트·부스터·브레이크를 씁니다. 출발 신호 직전에 부스터 버튼을 누르면 스타트 부스터! 가로로 돌리면 더 넓게 보입니다.</p><p class="note" style="margin-top:.6rem"><b>요령</b> · 드리프트로 게이지를 채우면 부스터가 충전되고 <kbd>Space</kbd>로 씁니다. 노란 점선 지름길과 바닥의 부스터 패드를 노리세요. 출발 신호 직전에 <kbd>↑</kbd>를 누르면 스타트 부스터! 빠를수록 핸들이 덜 꺾이니 급커브 전에는 살짝 감속하세요. Shift 대신 <kbd>K</kbd>도 됩니다.</p></div></div>`;
     },
