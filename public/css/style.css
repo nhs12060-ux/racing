@@ -237,7 +237,7 @@ fieldset { border: 0; padding: 0; min-width: 0; } fieldset:disabled { opacity: .
   .touch > div:last-child { display: grid; grid-template-columns: repeat(2, auto); }
   .tbtn { min-width: 5.4rem; height: 4.2rem; border-radius: 1.2rem; font-weight: 900; font-size: 1rem; background: rgba(255, 255, 255, .78); color: #1a2440; border: 2px solid rgba(26, 36, 64, .55); box-shadow: 0 .2rem .7rem rgba(10, 18, 38, .4); touch-action: none; }
   [data-touch=brake] { order: 1; } [data-touch=gas] { order: 2; } [data-touch=boost] { order: 3; } [data-touch=drift] { order: 4; }
-  .tbtn.big { min-width: 5.6rem; height: 5.6rem; font-size: 1.8rem; }
+  .tbtn.big { min-width: 6.9rem; height: 6.9rem; font-size: 2.3rem; }
   .tbtn.boost.ready { background: #2563ff; color: #fff; box-shadow: 0 0 1.2rem #38bdf8; }
   .tbtn.on { background: #9cd2ff; transform: scale(.95); }
   .dial { bottom: auto; top: 13rem; right: 1.2rem; width: 6rem; height: 6rem; } .dial b { font-size: 1.8rem; }
@@ -258,6 +258,9 @@ fieldset { border: 0; padding: 0; min-width: 0; } fieldset:disabled { opacity: .
 .seg button { word-break: keep-all; }
 @media (max-width: 480px) { .maps { grid-template-columns: 1fr 1fr; gap: .6rem; } .mapc p { display: none; } }
 
+/* 달리는 동안 커서를 숨긴다 (창이 뜨면 다시 보임) */
+@media (pointer: fine) { body.racing, body.racing #view { cursor: none; } body.racing .panel { cursor: default; } }
+
 /* 지름길 표시 */
 .cutkey { grid-column: 1/4; font-size: .8rem; font-weight: 800; color: #fff; text-shadow: 0 1px 3px #000; text-align: center; }
 .cutkey i, .mapc u i { display: inline-block; width: 1.5rem; height: .28rem; margin-right: .4rem; vertical-align: middle; background: repeating-linear-gradient(90deg, #ffd21f 0 .42rem, #2a2140 .42rem .56rem); }
@@ -265,3 +268,4 @@ fieldset { border: 0; padding: 0; min-width: 0; } fieldset:disabled { opacity: .
 .mapc { display: flex; flex-direction: column; justify-content: flex-start; }
 .mapc > div { display: flex; flex-direction: column; flex: 1; }
 .mapc span { margin-top: auto; }
+@media (pointer: coarse) and (orientation: landscape) { .cutkey { display: none; } }

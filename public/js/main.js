@@ -146,7 +146,7 @@ const VIEWS = {
             <div><h3>조작법</h3><div class="keys">
             <span><kbd>←</kbd> <kbd>→</kbd></span><span>핸들</span><span><kbd>↑</kbd></span><span>가속</span><span><kbd>↓</kbd></span><span>브레이크 · 후진</span>
             <span><kbd>Shift</kbd> + <kbd>←</kbd><kbd>→</kbd></span><span>드리프트 (게이지가 차면 부스터 충전, 최대 2개)</span><span><kbd>Space</kbd></span><span>부스터</span>
-            <span><kbd>C</kbd></span><span>뒤 보기</span><span><kbd>R</kbd></span><span>트랙으로 복귀</span><span><kbd>Esc</kbd></span><span>일시정지</span></div>
+            <span><kbd>C</kbd></span><span>뒤 보기</span><span><kbd>R</kbd></span><span>트랙으로 복귀</span><span><kbd>Esc</kbd></span><span>일시정지 (달리는 동안 숨긴 마우스 커서도 다시 나옵니다)</span><span><kbd>M</kbd></span><span>소리 켜기 · 끄기</span></div>
             <p class="note" style="margin-top:1rem"><b>휴대폰</b> · 화면 왼쪽 화살표로 핸들, 오른쪽 버튼으로 드리프트·부스터·브레이크를 씁니다. 가로로 돌리면 더 넓게 보입니다.</p><p class="note" style="margin-top:.6rem"><b>요령</b> · 드리프트로 게이지를 채우면 부스터가 충전되고 <kbd>Space</kbd>로 씁니다. 노란 점선 지름길과 바닥의 부스터 패드를 노리세요. 출발 신호 직전에 <kbd>↑</kbd>를 누르면 스타트 부스터! 빠를수록 핸들이 덜 꺾이니 급커브 전에는 살짝 감속하세요. Shift 대신 <kbd>K</kbd>도 됩니다.</p></div></div>`;
     },
     account() {
@@ -313,6 +313,17 @@ function goFull() {
     if (!matchMedia('(pointer: coarse)').matches || document.fullscreenElement || !document.documentElement.requestFullscreen) return;
     document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape')).catch(() => {});
 }
+/* 달리는 동안 마우스 커서를 붙잡아 숨긴다. Esc 를 누르면 풀리면서 일시정지 */
+const driving = () => race && race.state !== 'finished' && !race.paused && $('dialog').classList.contains('hide');
+function holdCursor(again = true) {
+    if (!driving() || document.pointerLockElement || !document.body.requestPointerLock || !matchMedia('(pointer: fine)').matches) return;
+    // 방금 Esc 로 푼 직후에는 브라우저가 거절하므로 조금 뒤 한 번 더 시도한다. 그래도 안 되면 숨기기만 한다(CSS)
+    const retry = () => { if (again) setTimeout(() => holdCursor(false), 1400); };
+    try { const p = document.body.requestPointerLock(); if (p && p.catch) p.catch(retry); } catch { retry(); }
+}
+const freeCursor = () => { if (document.pointerLockElement) document.exitPointerLock(); };
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && driving() && (race.mode !== 'multi' || document.hasFocus())) pause(); });
+$('view').addEventListener('click', () => holdCursor(false));
 function start(opt) {
     lastRace = opt;
     $('panel').classList.add('hide');
@@ -335,6 +346,7 @@ function start(opt) {
             $('hud').classList.remove('hide');
             document.body.classList.add('racing');
             last = performance.now();
+            holdCursor();
         } catch (e) {
             console.error(e);
             race = null;
@@ -346,6 +358,7 @@ function start(opt) {
 }
 function endRace() {
     if (race) { race.dispose(); race = null; }
+    freeCursor();
     clearInterval(resultT);
     $('hud').classList.add('hide');
     $('result').classList.add('hide');
@@ -381,7 +394,7 @@ async function finished(r, time) {
     list();
     clearInterval(resultT);
     resultT = setInterval(list, 500);
-    setTimeout(() => { if (race === r) $('result').classList.remove('hide'); }, 1300);
+    setTimeout(() => { if (race === r) { freeCursor(); $('result').classList.remove('hide'); } }, 1300);
     const msg = await saving;
     if (race === r && $('r-save')) $('r-save').textContent = msg;
 }
@@ -390,11 +403,13 @@ async function pause() {
     if (!race || race.state === 'finished' || !$('dialog').classList.contains('hide')) return;
     const r = race, multi = r.mode === 'multi';
     if (!multi) { r.paused = true; SFX.engineUpdate(0, false, false); SFX.driftUpdate(0); }
+    setTimeout(freeCursor);
     const v = await ask(multi ? '레이스 메뉴' : '일시정지', multi ? '<p class="note">멀티 레이스는 멈추지 않습니다.</p>' : `<button type="button" class="act ghost wide" id="d-retry">처음부터 다시</button>`, '계속하기', '그만두기').catch(() => null);
     if (race !== r) return;
     if (v === null) { if (multi) leaveRoom(); goHome(); return; }
     r.paused = false;
     clearInput();
+    holdCursor();
 }
 document.addEventListener('click', e => { if (e.target.id === 'd-retry') { $('dialog').classList.add('hide'); endRace(); start(lastRace); } });
 $('b-pause').onclick = pause;

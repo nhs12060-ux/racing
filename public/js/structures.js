@@ -214,16 +214,13 @@ export function buildStructures(ctx) {
         }
     }
 
-    /* 지름길 입구 표지판 + 완충 드럼통 */
-    const cutTex = board('지름길', ['#ffb300', '#ffe14d'], '#1a1440', '▲  SHORTCUT  ▲', 512, 224), cutMat = new THREE.MeshBasicMaterial({ map: cutTex }), drums = [];
+    /* 갈림길이 나뉘는 곳의 완충 드럼통 */
+    const drums = [];
     roads.slice(1).forEach(B => {
         if (B.kind === 'upper') return;
         let i = 1, m = null;
         for (; i < B.n - 1; i++) { const f = B.frames[i]; m = F[tgNearest(F, f.x, f.z, f.y)]; if (Math.hypot(m.x - f.x, m.z - f.z) > m.w + B.w + 3) break; }
         const f = B.frames[Math.min(i, B.n - 1)], u = V(m.x - f.x, 0, m.z - f.z).normalize(), nose = [f.x + u.x * (B.w + 1.6), f.y, f.z + u.z * (B.w + 1.6)];
-        const s = new THREE.Mesh(new THREE.BoxGeometry(8.4, 3.7, 0.4), [0, 1, 2, 3, 4, 5].map(q => (q > 3 ? cutMat : steel)));
-        s.position.set(nose[0], nose[1] + 6.2, nose[2]); s.rotation.y = Math.atan2(-f.tx, -f.tz); scene.add(s);
-        beam([nose[0], nose[1] - 1, nose[2]], [nose[0], nose[1] + 8, nose[2]], 0.3, 0);
         const w0 = B.frames[Math.max(0, i - 1)];
         for (let k = 0; k < 3; k++) drums.push({ m: new THREE.Matrix4().makeTranslation(nose[0] - w0.tx * (0.4 + k * 0.1) + w0.nx * (k - 1) * 1.1, nose[1] + 0.75, nose[2] - w0.tz * (0.4 + k * 0.1) + w0.nz * (k - 1) * 1.1), c: new THREE.Color(k % 2 ? 0xffffff : 0xff7a1a) });
     });
