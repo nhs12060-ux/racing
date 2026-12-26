@@ -1,0 +1,67 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['name', 'coins', 'trophies'])",
+        "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 12" },
+        "coins": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000000 && newData.val() <= (data.exists() ? data.val() + 700 : 1000)" },
+        "trophies": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= (data.exists() ? data.val() + 60 : 0)" }
+      }
+    },
+    "names": {
+      "$key": {
+        ".read": "auth != null",
+        ".write": "auth != null && !data.exists() && newData.val() === auth.uid"
+      }
+    },
+    "boards": {
+      "$map": {
+        ".read": "auth != null",
+        ".indexOn": ["time"],
+        ".validate": "$map.matches(/^m[0-9]{1,2}$/)",
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid && newData.exists()",
+          ".validate": "newData.hasChildren(['name', 'time', 'car'])",
+          "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 12" },
+          "time": { ".validate": "newData.isNumber() && newData.val() >= 20000 && newData.val() <= 3600000 && (!data.exists() || newData.val() <= data.val())" },
+          "car": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 99" },
+          "at": { ".validate": "newData.isNumber() && newData.val() <= now + 60000" },
+          "$other": { ".validate": false }
+        }
+      }
+    },
+    "rooms": {
+      "$code": {
+        ".read": "auth != null",
+        ".validate": "$code.matches(/^[A-Z0-9]{6}$/)",
+        "meta": {
+          ".write": "auth != null && (newData.exists() ? (newData.child('host').val() === auth.uid && (!data.exists() || data.child('host').val() === auth.uid || (root.child('rooms/' + $code + '/players/' + auth.uid).exists() && !root.child('rooms/' + $code + '/players/' + data.child('host').val()).exists()))) : (data.child('host').val() === auth.uid || !root.child('rooms/' + $code + '/players').exists()))",
+          ".validate": "newData.hasChildren(['host', 'map', 'status', 'race', 'startsAt', 'at'])",
+          "status": { ".validate": "newData.val() === 'waiting' || newData.val() === 'race'" },
+          "map": { ".validate": "newData.isNumber()" },
+          "race": { ".validate": "newData.isNumber()" },
+          "startsAt": { ".validate": "newData.isNumber() && newData.val() <= now + 60000" }
+        },
+        "players": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "newData.hasChildren(['name', 'car', 'at']) && root.child('rooms/' + $code + '/meta').exists()",
+            "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 12" },
+            "car": { ".validate": "newData.isNumber()" }
+          }
+        },
+        "state": {
+          ".write": "auth != null && !newData.exists() && root.child('rooms/' + $code + '/meta/host').val() === auth.uid",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && (!newData.exists() || root.child('rooms/' + $code + '/players/' + auth.uid).exists())",
+            ".validate": "newData.child('x').isNumber() && newData.child('y').isNumber() && newData.child('z').isNumber() && newData.child('t').isNumber()"
+          }
+        }
+      }
+    }
+  }
+}

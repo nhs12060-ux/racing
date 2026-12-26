@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#1b0f3d">
+<title>레이싱</title>
+<meta name="claude:search" content="브라우저에서 바로 하는 3D 카트 레이싱 게임. 드리프트로 게이지를 모아 부스터를 쓰며 16개 트랙을 혼자 또는 AI와 달린다. 자동차 13종, 색상, 업그레이드, 육각형 능력치가 있다. 보라색 메뉴와 파란 하늘의 만화풍 화면. kart racing game, drift, arcade racer.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏁</text></svg>">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<!-- 메인 화면 -->
+<main id="home" class="hide">
+  <h1 class="logo"><i class="fa-solid fa-flag-checkered"></i><span>레이싱</span><em>RACING</em></h1>
+
+  <section class="profile">
+    <button id="avatar" class="avatar" aria-label="프로필 사진 바꾸기"><span id="avatar-img"></span><i class="fa-solid fa-camera"></i></button>
+    <input id="avatar-file" type="file" accept="image/*" hidden>
+    <div>
+      <button id="my-name" class="name"><span></span><i class="fa-solid fa-pen"></i></button>
+      <div class="chips">
+        <span class="chip" title="트로피"><i class="fa-solid fa-trophy"></i><b id="c-trophy">0</b></span>
+        <span class="chip" title="코인 2배 티켓 (매일 3장)"><i class="fa-solid fa-ticket"></i><b id="c-ticket">3/3</b></span>
+        <span class="chip" title="코인"><i class="fa-solid fa-coins"></i><b id="c-coin">0</b></span>
+      </div>
+    </div>
+  </section>
+
+  <nav class="menu">
+    <button class="play" data-open="play"><i class="fa-solid fa-flag-checkered"></i><span>게임 시작</span><i class="fa-solid fa-chevron-right"></i></button>
+    <button class="btn" data-open="garage"><i class="fa-solid fa-car"></i><span>자동차 선택</span><i class="fa-solid fa-chevron-right"></i></button>
+    <button class="btn" data-open="upgrade"><i class="fa-solid fa-screwdriver-wrench"></i><span>카트 업그레이드</span><i class="fa-solid fa-chevron-right"></i></button>
+    <button class="btn" data-open="shop"><i class="fa-solid fa-store"></i><span>상점</span><i class="fa-solid fa-chevron-right"></i></button>
+    <div class="row">
+      <button class="mini" data-open="settings"><i class="fa-solid fa-gear"></i>설정</button>
+      <button class="mini" data-open="room"><i class="fa-solid fa-plus"></i>방 만들기</button>
+      <button class="mini" data-open="ranking"><i class="fa-solid fa-ranking-star"></i>랭킹</button>
+    </div>
+  </nav>
+
+  <button id="pick" class="pick"><canvas width="300" height="170"></canvas><span><small>추천 트랙</small><b></b></span><i class="fa-solid fa-chevron-right"></i></button>
+  <p id="net" class="net"></p>
+</main>
+
+<!-- 창 -->
+<div id="panel" class="panel hide" role="dialog" aria-modal="true">
+  <div class="sheet">
+    <header><h2 id="p-title"></h2><span class="chip"><i class="fa-solid fa-coins"></i><b id="p-coin">0</b></span><button id="p-close" aria-label="닫기"><i class="fa-solid fa-xmark"></i></button></header>
+    <div id="p-body"></div>
+  </div>
+</div>
+
+<!-- 레이스 화면 -->
+<div id="hud" class="hide">
+  <div class="speedlines"></div>
+  <div class="top-left">
+    <div id="hud-board" class="board"><div id="hud-rank" class="rank">1</div><ol id="hud-list"></ol></div>
+  </div>
+  <div class="top-mid"><div class="map" id="hud-map"></div>
+    <div class="clock"><span><small>시간</small><b id="hud-time">00:00.000</b></span><span><small>랩</small><b id="hud-lap">1/3</b></span><span><small>최고</small><b id="hud-best">--:--.---</b></span></div>
+  </div>
+  <div class="top-right"><button id="b-pause" class="round" aria-label="일시정지"><i class="fa-solid fa-pause"></i></button><button id="b-mute" class="round" aria-label="소리"><i class="fa-solid fa-volume-high"></i></button><canvas id="minimap"></canvas></div>
+  <div id="wrong" class="wrong hide"><i class="fa-solid fa-rotate-left"></i> 역주행!</div>
+  <div class="nitro-wrap"><div id="nitro" data-n="0"><i class="fa-solid fa-bolt"></i><i class="fa-solid fa-bolt"></i></div><div class="bar"><div id="gauge"></div></div><small>DRIFT</small></div>
+  <div id="dial" class="dial"><b id="hud-speed">0</b><small>km/h</small></div>
+  <div class="touch">
+    <div><button class="tbtn big" data-touch="left" aria-label="왼쪽"><i class="fa-solid fa-chevron-left"></i></button><button class="tbtn big" data-touch="right" aria-label="오른쪽"><i class="fa-solid fa-chevron-right"></i></button></div>
+    <div><button class="tbtn brake" data-touch="brake">브레이크</button><button class="tbtn drift" data-touch="drift">드리프트</button><button class="tbtn boost" data-touch="boost">부스터</button><button class="tbtn gas" data-touch="gas">가속</button></div>
+  </div>
+</div>
+<div id="count"></div>
+
+<div id="result" class="panel hide"><div class="sheet small"><div id="r-body"></div></div></div>
+<div id="dialog" class="panel hide"><form class="sheet tiny" id="d-form"></form></div>
+<div id="toast"></div>
+<div id="loading"><div class="spin"></div><p>불러오는 중…</p></div>
+<script>
+  // 라이브러리를 못 불러왔을 때도 이유를 보여 준다
+  window.addEventListener('error', function (e) { var l = document.getElementById('loading'); if (l && !l.classList.contains('hide') && !window.__booted) l.innerHTML = '<p>게임을 불러오지 못했습니다.<br>인터넷 연결을 확인하고 새로고침해 주세요.<br><small>' + String(e.message || '파일 로드 실패').replace(/</g, '&lt;') + '</small></p>'; }, true);
+</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

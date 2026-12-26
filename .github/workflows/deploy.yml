@@ -1,0 +1,34 @@
+# main 브랜치에 올리면 Firebase Hosting + 데이터베이스 규칙을 자동 배포
+# 필요한 설정 (GitHub 저장소 → Settings → Secrets and variables → Actions)
+#   Variables: FIREBASE_PROJECT_ID        Secrets: FIREBASE_SERVICE_ACCOUNT (서비스 계정 JSON 전체)
+name: Deploy to Firebase
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: deploy
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      PROJECT: ${{ vars.FIREBASE_PROJECT_ID }}
+      ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 설정 확인
+        id: ready
+        run: |
+          if [ -n "$PROJECT" ] && [ -n "$ACCOUNT" ]; then echo "ok=yes" >> "$GITHUB_OUTPUT"; else echo "::warning::FIREBASE_PROJECT_ID 또는 FIREBASE_SERVICE_ACCOUNT 가 없어 배포를 건너뜁니다."; fi
+      - uses: actions/setup-node@v4
+        if: steps.ready.outputs.ok == 'yes'
+        with:
+          node-version: 20
+      - name: 배포
+        if: steps.ready.outputs.ok == 'yes'
+        run: |
+          printf '%s' "$ACCOUNT" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npx --yes firebase-tools@13 deploy --only hosting,database --project "$PROJECT" --non-interactive

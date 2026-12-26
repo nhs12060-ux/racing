@@ -1,0 +1,61 @@
+# 레이싱
+
+브라우저에서 바로 즐기는 3D 레이싱 게임. 빌드 과정 없이 `public/` 폴더가 그대로 게임입니다.
+
+- 차량 13종 · 맵 16개 · AI 대전 3단계 · 최대 8인 온라인 멀티
+- 미끄럼각과 타이어 마찰을 계산하는 드리프트 물리
+- Firebase 인증 + Realtime Database (연결하지 않으면 이 기기에만 저장하는 오프라인 모드)
+
+## 내 컴퓨터에서 실행
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/serve.ps1
+```
+
+`http://localhost:5173` 을 엽니다. `index.html` 을 더블클릭하면 브라우저 보안 때문에 열리지 않습니다.
+
+## Firebase 연결
+
+1. [Firebase 콘솔](https://console.firebase.google.com)에서 프로젝트를 만들고 **웹 앱**을 추가합니다.
+2. **Authentication → 로그인 방법**에서 `익명`과 `이메일/비밀번호`를 켭니다.
+3. **Realtime Database**를 만듭니다. (잠금 모드로 시작)
+4. 웹 앱 설정값을 `public/js/firebase-config.js` 에 붙여넣습니다. Firebase Hosting 주소(`*.web.app`)에서는 비워 둬도 자동 연결됩니다.
+5. 규칙과 게임을 배포합니다. (아래 자동 배포를 쓰면 생략)
+
+```powershell
+npx firebase-tools login
+npx firebase-tools deploy --only hosting,database --project 내프로젝트ID
+```
+
+## GitHub Pages 배포
+
+`main` 브랜치에 올리면 `.github/workflows/pages.yml` 이 `public/` 폴더를 배포합니다. 저장소 **Settings → Pages → Source** 를 `GitHub Actions` 로 둡니다. Firebase 를 함께 쓰려면 `firebase-config.js` 를 채우고, Firebase 콘솔의 **Authentication → 설정 → 승인된 도메인**에 `내아이디.github.io` 를 추가합니다.
+
+## Firebase Hosting 자동 배포
+
+`main` 브랜치에 올릴 때마다 배포됩니다. 저장소 **Settings → Secrets and variables → Actions** 에 다음을 넣습니다.
+
+| 종류 | 이름 | 값 |
+| --- | --- | --- |
+| Variable | `FIREBASE_PROJECT_ID` | Firebase 프로젝트 ID |
+| Secret | `FIREBASE_SERVICE_ACCOUNT` | 서비스 계정 비공개 키 JSON 전체 (콘솔 → 프로젝트 설정 → 서비스 계정) |
+
+서비스 계정 JSON 은 절대 저장소에 커밋하지 마세요.
+
+## 파일 구조
+
+| 파일 | 역할 |
+| --- | --- |
+| `js/physics.js` | 차량 물리 (엔진·마찰·드리프트·충돌·점프) |
+| `js/cars.js` | 차량 능력치, 3D 모델, 색상, 업그레이드 |
+| `js/tracks.js` · `js/maps.js` | 트랙 생성기, 맵 1~10 · 새 맵과 난이도 |
+| `js/world.js` | 도로·가드레일·배경·날씨, 지면 조회 |
+| `js/race.js` · `js/ai.js` | 레이스 진행과 HUD · AI 레이서 |
+| `js/lobby.js` · `js/main.js` | 메인 화면 3D 배경 · 메뉴와 보상 |
+| `js/backend.js` | Firebase / 오프라인 저장, 멀티 방 |
+| `database.rules.json` | 데이터베이스 보안 규칙 |
+
+## 알아 둘 점
+
+- 코인과 기록은 게임 화면에서 계산해 저장합니다. 규칙이 비정상적인 값(한 번에 큰 코인, 20초 미만 기록 등)은 막지만, 작정한 조작까지 완전히 막으려면 Cloud Functions 검증이 필요합니다.
+- 예전 구글 시트의 계정과 기록은 옮겨 오지 않았습니다.

@@ -1,0 +1,268 @@
+// 차량 물리
+// ─────────────────────────────────────────────────────────────
+// 상태를 "차가 바라보는 방향(yaw)"과 "실제로 움직이는 방향(dir)"으로 나눈다.
+// 둘의 차이가 미끄럼각(slip). 타이어 마찰력은 움직이는 방향을 차체 방향으로 끌어당기고,
+// 옆으로 미끄러진 만큼 속도를 깎는다. 드리프트를 하면 뒷바퀴 마찰이 풀려
+// 차 앞부분이 먼저 안쪽으로 돌고, 차체는 관성 때문에 원래 방향으로 미끄러진다.
+// 단위: 거리 u, 시간 초, 각도 rad. (속도 1u/s ≒ HUD 2.13km/h)
+// ─────────────────────────────────────────────────────────────
+export const KMH = 2.133;
+export const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const STEP = 1 / 120;
+
+export function createKart(stats, pose) {
+    return {
+        c: stats, x: pose.x, y: pose.y, z: pose.z, yaw: pose.angle, dir: pose.angle,
+        s: 0,              // 진행 방향 속력 (음수 = 후진)
+        r: 0,              // 회전 속도(yaw rate)
+        steer: 0, slide: 0, drifting: false, driftTime: 0, driftDir: 0,
+        gauge: 0, nitro: 0, boostT: 0, boostKind: '', instWin: 0, prevBoost: false, prevGas: false,
+        air: false, vy: 0, rise: 0, groundY: pose.y,
+        shoveX: 0, shoveZ: 0, ax: 0, ay: 0, wallCool: 0, stuck: 0,
+        safe: { ...pose }, safeT: 0, q: null
+    };
+}
+
+export const slipOf = k => wrap(k.yaw - k.dir);
+
+/* 속도 벡터 ↔ (속력, 방향) */
+function setVelocity(k, vx, vz) {
+    const v = Math.hypot(vx, vz);
+    if (v < 0.01) { k.s = 0; k.dir = k.yaw; return; }
+    if (vx * Math.sin(k.yaw) + vz * Math.cos(k.yaw) >= 0) { k.s = v; k.dir = Math.atan2(vx, vz); }
+    else { k.s = -v; k.dir = Math.atan2(-vx, -vz); }
+}
+
+export function stepKart(k, inp, dt, W, ev) {
+    const n = Math.max(1, Math.ceil(dt / STEP));
+    const h = dt / n;
+    // 버튼을 '누른 순간' 처리
+    if (inp.boost && !k.prevBoost && k.nitro > 0) {
+        k.nitro--;
+        startBoost(k, k.c.boostS, 'nitro');
+        ev('boost');
+    }
+    const gas = inp.gas && !inp.brake;
+    if (k.instWin > 0 && ((inp.gasKey && !k.prevGas) || inp.auto)) {
+        startBoost(k, inp.gasKey && !k.prevGas ? 0.55 : 0.3, 'inst');
+        k.instWin = 0;
+        ev('inst');
+    }
+    k.prevBoost = inp.boost;
+    k.prevGas = inp.gasKey;
+    for (let i = 0; i < n; i++) sub(k, inp, gas, h, W, ev);
+}
+
+export function startBoost(k, sec, kind) {
+    if (k.boostT <= 0 || kind !== 'inst') k.boostKind = kind;
+    k.boostT = Math.max(k.boostT, sec);
+}
+
+function sub(k, inp, gas, dt, W, ev) {
+    const c = k.c, mu = W.grip, s0 = k.s, dir0 = k.dir;
+    k.boostT = Math.max(0, k.boostT - dt);
+    k.instWin = Math.max(0, k.instWin - dt);
+    k.wallCool = Math.max(0, k.wallCool - dt);
+    const boosting = k.boostT > 0;
+
+    /* ── 1. 앞뒤 힘: 엔진, 브레이크, 구름저항, 공기저항 ── */
+    if (!k.air) {
+        const top = boosting ? (k.boostKind === 'inst' ? c.top * 1.14 : c.boostTop) : c.top;
+        if (inp.brake) {
+            k.s = k.s > 0.5 ? k.s - 62 * Math.sqrt(mu) * dt : Math.max(-20, k.s - 26 * dt);
+        } else if (gas || boosting) {
+            const want = boosting ? c.boostAcc : c.acc;
+            const traction = 175 * mu;                       // 노면이 미끄러우면 헛바퀴 → 힘이 덜 전달됨
+            if (k.s < top) k.s += Math.min(traction, want) * Math.max(0.06, 1 - Math.pow(Math.max(0, k.s) / top, 3)) * dt;
+        } else {
+            const drag = (4 + Math.abs(k.s) * 0.22) * dt;
+            k.s = Math.abs(k.s) <= drag ? 0 : k.s - Math.sign(k.s) * drag;
+        }
+        if (k.s > top) k.s = Math.max(top, k.s - (3 + (k.s - top) * 1.5) * dt);
+        k.s -= clamp(k.rise, -30, 30) * 0.28 * dt;           // 경사로에서 중력
+    }
+    const v = Math.abs(k.s);
+
+    /* ── 2. 조향: 무거운 차일수록 핸들과 차체가 천천히 반응 ── */
+    k.steer += (inp.steer - k.steer) * Math.min(1, dt * (inp.steer ? c.resp : c.resp * 1.5));
+    if (!k.drifting && !k.air && inp.drift && Math.abs(inp.steer) > 0.2 && k.s > 20) {
+        k.drifting = true;
+        k.driftTime = 0;
+        k.driftDir = Math.sign(inp.steer);
+        k.r += k.driftDir * 0.9;                             // 뒷바퀴가 풀리며 차 앞부분이 안쪽으로 휙 돈다
+        ev('drift');
+    }
+    if (k.drifting) {
+        k.driftTime += dt;
+        if (!inp.drift || k.s < 13 || k.air || (Math.abs(slipOf(k)) < 0.05 && k.driftTime > 0.5)) {
+            k.drifting = false;
+            if (k.driftTime > 0.45 && k.s > 16 && !k.air) k.instWin = 0.6;   // 순간 부스터 기회
+        }
+    }
+    k.slide += ((k.drifting ? 1 : 0) - k.slide) * Math.min(1, dt * (k.drifting ? 11 : 4.2));
+
+    /* ── 3. 차체 회전(yaw) ── */
+    let slip = slipOf(k);
+    const gripMax = c.grip * mu;                             // 최대 정지 마찰 (u/s²)
+    const back = k.s < -0.5 ? -1 : 1;
+    let want;
+    if (k.air) want = k.steer * 0.5;
+    else {
+        // 원심력(v·ω)이 마찰 한계를 넘지 못한다 → 빠를수록 덜 꺾이고(언더스티어), 감속하면 잘 꺾인다
+        const rGrip = k.steer * back * Math.min(c.turn, gripMax / Math.max(v, 6)) * Math.min(1, v / 8) - slip * 1.6;
+        const rDrift = k.steer * c.driftYaw - slip * c.align;
+        want = rGrip + (rDrift - rGrip) * k.slide;
+    }
+    k.r += (want - k.r) * (1 - Math.exp(-dt * (k.slide > 0.5 ? 7.5 : 11) * c.inertia));
+    k.yaw += k.r * dt;
+    if (k.drifting) {
+        // 회전축을 앞바퀴 쪽으로: 앞은 버티고 꽁무니가 바깥으로 돈다
+        const pivot = 0.9 * k.slide * k.r * dt;
+        k.x -= Math.cos(k.yaw) * pivot;
+        k.z += Math.sin(k.yaw) * pivot;
+    }
+    slip = slipOf(k);
+    if (Math.abs(slip) > c.maxSlip) {                        // 스핀 방지
+        k.yaw = k.dir + Math.sign(slip) * c.maxSlip;
+        k.r *= 0.6;
+        slip = Math.sign(slip) * c.maxSlip;
+    }
+
+    /* ── 4. 옆 방향 타이어 마찰: 진행 방향을 차체 방향으로 끌어온다 ── */
+    if (!k.air) {
+        if (v < 3) k.dir += slip * Math.min(1, dt * 14);
+        else {
+            const aGrip = clamp(v * slip * 14, -gripMax * 1.25, gripMax * 1.25);       // 정지 마찰(한계 있음)
+            const aSlide = mu * c.driftGrip * Math.sin(slip);                          // 운동 마찰
+            const a = aGrip + (aSlide - aGrip) * k.slide;
+            k.dir += clamp(a / v * dt, -Math.abs(slip), Math.abs(slip));
+            k.s -= Math.sign(k.s) * Math.min(v, Math.abs(a * Math.sin(slip)) * c.scrub * dt);   // 미끄러진 만큼 속도 손실
+        }
+    }
+
+    /* ── 5. 드리프트 게이지 → 부스터 충전 ── */
+    if (k.drifting) {
+        k.gauge += c.gauge * Math.min(1, Math.abs(slip) / 0.45) * dt;
+        if (k.gauge >= 100) {
+            if (k.nitro < 2) { k.nitro++; k.gauge -= 100; ev('charge'); }
+            else k.gauge = 100;
+        }
+    }
+
+    /* ── 6. 이동 + 지면 ── */
+    const decay = Math.exp(-dt * 7);
+    k.shoveX *= decay; k.shoveZ *= decay;
+    const px = k.x, pz = k.z;
+    k.x += (Math.sin(k.dir) * k.s + k.shoveX) * dt;
+    k.z += (Math.cos(k.dir) * k.s + k.shoveZ) * dt;
+    let q = W.query(k.x, k.z, k.y);
+
+    // 점프대 옆면·높은 단차에 부딪힘
+    if (!q.off && q.y - k.y > (k.air ? 2.4 : 1.1)) {
+        const w = (W.wedges || []).find(o => { const rx = k.x - o.x, rz = k.z - o.z, a = rx * o.dx + rz * o.dz; return a >= 0 && a <= o.len && Math.abs(rx * o.nx + rz * o.nz) <= o.wid; });
+        if (w) {                                             // 점프대: 가까운 면으로 밀려나 옆으로 미끄러진다
+            const rx = k.x - w.x, rz = k.z - w.z, a = rx * w.dx + rz * w.dz, t = rx * w.nx + rz * w.nz, sd = t < 0 ? -1 : 1;
+            const side = w.wid - Math.abs(t) + 0.05, back = w.len - a + 0.05;
+            if (side < back + 1.5) { k.x += w.nx * sd * side; k.z += w.nz * sd * side; hit(k, -w.nx * sd, -w.nz * sd, ev); }
+            else { k.x += w.dx * back; k.z += w.dz * back; hit(k, -w.dx, -w.dz, ev); }
+        } else {
+            k.x = px; k.z = pz;
+            hit(k, Math.sin(k.dir) * Math.sign(k.s || 1), Math.cos(k.dir) * Math.sign(k.s || 1), ev);
+        }
+        q = W.query(k.x, k.z, k.y);
+    }
+    // 가드레일: 벽에 수직인 속도만 튕기고, 나머지는 벽을 따라 미끄러진다
+    const wall = q.off ? !k.air || k.y < 1 : (!k.air || Math.abs(k.y - q.y) < 2.5);
+    if (wall && q.excess > 0) {
+        const dx = k.x - q.cx, dz = k.z - q.cz, d = Math.hypot(dx, dz) || 1;
+        k.x = q.cx + dx / d * q.lim;
+        k.z = q.cz + dz / d * q.lim;
+        hit(k, dx / d, dz / d, ev);
+        q = W.query(k.x, k.z, k.y);
+    }
+    // 장식 기둥
+    for (const p of W.pillars) {
+        const R = p.r + 2, dx = k.x - p.x, dz = k.z - p.z, d = Math.hypot(dx, dz);
+        if (d < R && d > 0.01 && k.y < p.h) { k.x = p.x + dx / d * R; k.z = p.z + dz / d * R; hit(k, -dx / d, -dz / d, ev); }
+    }
+
+    /* ── 7. 높이·점프 ── */
+    let gh = q.off ? (k.air ? -1 : k.y) : q.y;
+    k.groundY = q.off ? 0 : q.y;
+    if (!k.air) {
+        const dy = gh - k.y;
+        if (dy < -24 * dt && k.s > 20) {
+            k.air = true;
+            k.vy = Math.max(0, k.rise) * 1.25;
+            if (k.rise > 3) ev('jump');
+        } else {
+            k.rise += (dy / dt - k.rise) * Math.min(1, dt * 30);
+            k.y = gh;
+        }
+    } else {
+        k.vy -= W.gravity * dt;
+        k.y += k.vy * dt;
+        if (!q.off && k.y <= gh && k.vy < 0) {
+            const impact = -k.vy;
+            k.air = false; k.y = gh; k.rise = 0; k.vy = 0;
+            if (impact > 12) ev('land', impact);
+            if (impact > 32) k.s *= 0.94;
+        }
+    }
+    if (k.y < -6) respawn(k, ev);
+
+    if (!k.air && !q.off && q.excess < -1.5) {
+        k.safeT -= dt;
+        if (k.safeT <= 0) { k.safeT = 0.5; k.safe = { x: k.x, y: k.y, z: k.z, angle: k.dir }; }
+    }
+    k.q = q;
+
+    // 차체 기울기 표현용 가속도 (앞뒤 / 좌우)
+    const e = Math.min(1, dt * 9);
+    k.ax += (((k.s - s0) / dt) - k.ax) * e;
+    k.ay += ((v * wrap(k.dir - dir0) / dt) - k.ay) * e;
+}
+
+/* (nx,nz) = 벽 안쪽으로 향하는 방향 */
+function hit(k, nx, nz, ev) {
+    let vx = Math.sin(k.dir) * k.s + k.shoveX, vz = Math.cos(k.dir) * k.s + k.shoveZ;
+    k.shoveX = k.shoveZ = 0;
+    const vn = vx * nx + vz * nz;
+    if (vn <= 0) { setVelocity(k, vx, vz); return; }
+    const v = Math.hypot(vx, vz);
+    vx -= nx * vn * 1.25; vz -= nz * vn * 1.25;              // 반발계수 0.25
+    const f = 1 - Math.min(0.5, 0.45 * vn / (v || 1));       // 벽면 마찰
+    const fwd = k.s >= 0;
+    setVelocity(k, vx * f, vz * f);
+    // 차 앞부분이 벽을 따라 돌아간다
+    if (fwd && k.s > 0) k.yaw += wrap(k.dir - k.yaw) * Math.min(0.6, vn / 30);
+    if (vn > 9 && k.wallCool <= 0) { k.wallCool = 0.3; k.drifting = false; ev('wall', vn); }
+}
+
+export function respawn(k, ev) {
+    const s = k.safe;
+    Object.assign(k, { x: s.x, y: s.y, z: s.z, yaw: s.angle, dir: s.angle, s: 12, r: 0, slide: 0, drifting: false, air: false, vy: 0, rise: 0, boostT: 0, shoveX: 0, shoveZ: 0 });
+    ev('respawn');
+}
+
+/* 카트끼리 충돌: 운동량 교환. 무게가 가벼울수록 많이 밀린다. o = {x,y,z,vx,vz,weight} → 상대가 받을 충격을 돌려준다 */
+export function collide(k, o, ev) {
+    if (Math.abs(k.y - o.y) > 2.4) return null;
+    const dx = k.x - o.x, dz = k.z - o.z, d = Math.hypot(dx, dz), R = 3.1;
+    if (d >= R) return null;
+    const nx = d > 0.01 ? dx / d : 1, nz = d > 0.01 ? dz / d : 0;
+    const mine = o.weight / (k.c.weight + o.weight);
+    const pen = R - d;
+    k.x += nx * pen * mine; k.z += nz * pen * mine;
+    const vx = Math.sin(k.dir) * k.s, vz = Math.cos(k.dir) * k.s;
+    const rel = (vx - o.vx) * nx + (vz - o.vz) * nz;
+    if (rel < 0) {
+        const j = -1.5 * rel;
+        setVelocity(k, vx + nx * j * mine * 0.6, vz + nz * j * mine * 0.6);
+        k.shoveX += nx * j * mine * 0.5; k.shoveZ += nz * j * mine * 0.5;
+        if (rel < -6 && k.wallCool <= 0) { k.wallCool = 0.3; ev('bump', -rel); }
+        return { nx: -nx, nz: -nz, j: j * (1 - mine), pen: pen * (1 - mine) };
+    }
+    return { nx: -nx, nz: -nz, j: 0, pen: pen * (1 - mine) };
+}
