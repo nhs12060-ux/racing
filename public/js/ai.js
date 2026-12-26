@@ -51,7 +51,7 @@ export class AiField {
         this.list = Array.from({ length: count }, (_, i) => {
             const slot = slots[i], L = this.L;
             return {
-                name: names[i], car: cars[i], char: CHAR_IDS[Math.floor(Math.random() * CHAR_IDS.length)], weight: CARS[cars[i]].weight, top: 0.5 * CARS[cars[i]].top + 32,
+                name: names[i], car: cars[i], char: CHAR_IDS[Math.floor(Math.random() * CHAR_IDS.length)], weight: CARS[cars[i]].weight, top: 0.5 * CARS[cars[i]].top + 30.7,
                 s: -(5 + Math.floor(slot / 2) * 7.5), lat: slot % 2 ? 4.2 : -4.2, latT: 0, latV: 0, v: 0,
                 wait: rnd(...L.reaction), tLat: 1, tMis: L.mistake ? rnd(...L.mistake) : 1e9, mis: 0, tBoost: L.boost ? rnd(...L.boost) * 0.7 : 1e9, boost: 0,
                 slip: 0, vy: 0, y: 0, air: false, done: false, time: 0, pose: null, road: 0, u: 0, s0: 0, plan: 0, seen: -1, padT: 0, padSeen: null, padGo: false, fix: { x: 0, z: 0, yaw: 0 }

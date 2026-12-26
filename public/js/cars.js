@@ -8,7 +8,8 @@ export const CAR_SCALE = 0.85;                                // 모든 차의 �
 
 /* top 최고속(u/s) · acc 가속 · boostTop/boostAcc/boostS 부스터 · grip 접지력 · turn 조향
    drift 드리프트 회전력 · gauge 게이지(%/초) · weight 무게 */
-const car = (name, desc, color, price, s) => ({ name, desc, color, price, ...s });
+const BALANCE = { top: 0.96, acc: 0.94, boostTop: 0.96, boostAcc: 0.94, boostS: 0.96, grip: 0.97, turn: 0.98, gauge: 0.93 };   // 모든 차에 똑같이 곱하는 전체 밸런스
+const car = (name, desc, color, price, s) => { Object.entries(BALANCE).forEach(([k, m]) => { s[k] *= m; }); return { name, desc, color, price, ...s }; };
 export const CARS = {
     1: car('BX 라이트닝', '균형 잡힌 오픈 로드스터', 0xf97316, 0, { top: 63, acc: 40, boostTop: 100, boostAcc: 115, boostS: 1.9, grip: 60, turn: 2.0, drift: 3.4, gauge: 46, weight: 1 }),
     2: car('SX 제트', '최고속 하이퍼카 · 코너는 둔함', 0x0ea5e9, 0, { top: 71, acc: 30, boostTop: 110, boostAcc: 75, boostS: 1.6, grip: 56, turn: 1.7, drift: 2.9, gauge: 36, weight: 1.5 }),
@@ -27,12 +28,13 @@ export const CARS = {
     14: car('KX 블루스톰 GT', '네온 휠을 단 최고급 슈퍼카', 0x1450e6, 3200, { top: 75, acc: 57, boostTop: 115, boostAcc: 170, boostS: 2.25, grip: 75, turn: 2.4, drift: 4.0, gauge: 61, weight: 1.2 })};
 export const CAR_IDS = Object.keys(CARS).map(Number).sort((a, b) => CARS[a].price - CARS[b].price || (b === 13) - (a === 13) || a - b);   // 블루스톰 먼저, 그다음 가격순
 export const STAT_LABELS = ['최고속도', '가속', '코너링', '드리프트', '부스터', '무게'];
+const GOLD = 0xe0a526;
 export const PAINTS = [
     { id: 0, name: '기본색', color: null, price: 0 }, { id: 1, name: '바이올렛', color: 0x8b3ff0, price: 0 },
     { id: 2, name: '체리 레드', color: 0xe11d48, price: 150 }, { id: 3, name: '스카이', color: 0x38bdf8, price: 150 },
     { id: 4, name: '라임', color: 0x84cc16, price: 150 }, { id: 5, name: '핑크', color: 0xf472b6, price: 200 },
     { id: 6, name: '펄 화이트', color: 0xf8fafc, price: 250 }, { id: 7, name: '미드나잇', color: 0x18203a, price: 250 },
-    { id: 8, name: '골드', color: 0xe0a526, price: 600 }
+    { id: 8, name: '골드', color: GOLD, shine: 'linear-gradient(135deg, #a86a08, #ffd257 38%, #fff6cf 50%, #f0b02e 62%, #9c5f05)', price: 600 }
 ];
 export const UPGRADES = [
     { id: 'speed', name: '최고속도', desc: '레벨당 +2.5%' }, { id: 'accel', name: '가속', desc: '레벨당 +8%' },
@@ -63,7 +65,8 @@ export function carRadar(id, up) {
         ranges = RAW.map(f => [Math.min(...lo.map(f)), Math.max(...hi.map(f))]);
     }
     const s = carStats(id, up);
-    return RAW.map((f, i) => 0.18 + 0.82 * (f(s) - ranges[i][0]) / (ranges[i][1] - ranges[i][0]));
+    // 끝까지 업그레이드한 가장 좋은 차도 0.88 에서 멈춘다 (육각형 끝에 닿지 않게)
+    return RAW.map((f, i) => 0.16 + 0.72 * (f(s) - ranges[i][0]) / (ranges[i][1] - ranges[i][0]));
 }
 
 /* 종합 성능: 무게를 뺀 다섯 가지의 평균 (0~100) */
@@ -611,6 +614,21 @@ function glowTex() {
     return new THREE.CanvasTexture(c);
 }
 
+/* 골드 도색: 주변이 비치는 금속 + 차체를 따라 천천히 흐르는 빛줄기 */
+function goldPaint() {
+    const time = { value: 0 };
+    const m = new THREE.MeshPhysicalMaterial({ color: 0xffb52e, metalness: 0.88, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.03, envMap, envMapIntensity: 1.7, emissive: 0x5a3500, emissiveIntensity: 0.35 });
+    m.onBeforeCompile = s => {
+        s.uniforms.uShine = time;
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vShine;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvShine = position.z + position.y * 0.7 + position.x * 0.35;');
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vShine;\nuniform float uShine;')
+            .replace('#include <opaque_fragment>', 'float band = fract(vShine * 0.09 - uShine * 0.28);\noutgoingLight += vec3(1.0, 0.86, 0.5) * (smoothstep(0.44, 0.5, band) - smoothstep(0.5, 0.56, band)) * 0.42;\n#include <opaque_fragment>');
+    };
+    m.customProgramCacheKey = () => 'gold';
+    m.onBeforeRender = () => { time.value = performance.now() / 1000; };
+    return m;
+}
+
 /* 차 한 대. userData: chassis(기울어지는 차체) · wheels · front · flames · brake(재질) · shadow · update() */
 export function buildCar(id, color, char = 1) {
     const root = new THREE.Group(), body = new THREE.Group(), chassis = new THREE.Group(), K = CAR_SCALE;
@@ -619,7 +637,7 @@ export function buildCar(id, color, char = 1) {
     root.add(body);
     body.add(chassis);
     const c = new THREE.Color(color);
-    const paint = new THREE.MeshPhysicalMaterial({ color: c, metalness: 0.25, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08, envMap, envMapIntensity: 0.9 });
+    const paint = color === GOLD ? goldPaint() : new THREE.MeshPhysicalMaterial({ color: c, metalness: 0.25, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08, envMap, envMapIntensity: 0.9 });
     const tail = new THREE.MeshStandardMaterial({ color: 0xc1121f, emissive: 0xff1a2e, emissiveIntensity: 0.9, roughness: 0.3 });
     const b = new Builder();
     const info = (MODELS[id] || MODELS[1])(b, paint, tail);
