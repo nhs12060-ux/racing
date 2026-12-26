@@ -48,8 +48,8 @@ export function carStats(id, up = {}, char = 0) {
     const sp = 1 + 0.025 * u('speed'), ac = 1 + 0.08 * u('accel');
     return {
         top: b.top * sp, acc: b.acc * ac, boostTop: b.boostTop * sp, boostAcc: b.boostAcc * ac, boostS: b.boostS * (1 + 0.08 * u('boost')),
-        grip: b.grip, turn: b.turn, driftYaw: b.drift * (1 + 0.02 * u('drift')), gauge: b.gauge * (1 + 0.1 * u('drift')), weight: b.weight,
-        align: 2.2, driftGrip: 168, scrub: 0.34, maxSlip: 1.12,
+        grip: b.grip, turn: b.turn, driftYaw: b.drift * 1.04 * (1 + 0.02 * u('drift')), gauge: b.gauge * (1 + 0.1 * u('drift')), weight: b.weight,
+        align: 1.35, driftGrip: 172, scrub: 0.27, maxSlip: 1.22,
         resp: 9.5 / Math.pow(b.weight, 0.3), inertia: 1 / Math.pow(b.weight, 0.28)
     };
 }
@@ -669,7 +669,7 @@ export function buildCar(id, color, char = 1) {
             u.roll += (o.roll - u.roll) * e; u.pitch += (o.pitch - u.pitch) * e;
             chassis.rotation.z = u.roll; chassis.rotation.x = u.pitch;
             tail.emissiveIntensity = o.brake ? 3.2 : 0.8;
-            flames.forEach(f => { f.visible = !!o.boost; if (o.boost) { const s = (o.boost === 'inst' ? 0.6 : 1) * (0.85 + Math.random() * 0.4); f.scale.set(s, s, s); } });
+            flames.forEach(f => { f.visible = !!o.boost; if (o.boost) { const s = (0.85 + Math.random() * 0.4); f.scale.set(s, s, s); } });
         }
     };
     return root;

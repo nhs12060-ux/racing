@@ -17,7 +17,7 @@ export function createKart(stats, pose) {
         s: 0,              // 진행 방향 속력 (음수 = 후진)
         r: 0,              // 회전 속도(yaw rate)
         steer: 0, slide: 0, drifting: false, driftTime: 0, driftDir: 0,
-        gauge: 0, nitro: 0, boostT: 0, boostKind: '', instWin: 0, prevBoost: false, prevGas: false,
+        gauge: 0, nitro: 0, boostT: 0, prevBoost: false,
         air: false, vy: 0, rise: 0, groundY: pose.y,
         shoveX: 0, shoveZ: 0, ax: 0, ay: 0, wallCool: 0, stuck: 0,
         safe: { ...pose }, safeT: 0, q: null
@@ -40,35 +40,27 @@ export function stepKart(k, inp, dt, W, ev) {
     // 버튼을 '누른 순간' 처리
     if (inp.boost && !k.prevBoost && k.nitro > 0) {
         k.nitro--;
-        startBoost(k, k.c.boostS, 'nitro');
+        startBoost(k, k.c.boostS);
         ev('boost');
     }
     const gas = inp.gas && !inp.brake;
-    if (k.instWin > 0 && ((inp.gasKey && !k.prevGas) || inp.auto)) {
-        startBoost(k, inp.gasKey && !k.prevGas ? 0.55 : 0.3, 'inst');
-        k.instWin = 0;
-        ev('inst');
-    }
     k.prevBoost = inp.boost;
-    k.prevGas = inp.gasKey;
     for (let i = 0; i < n; i++) sub(k, inp, gas, h, W, ev);
 }
 
-export function startBoost(k, sec, kind) {
-    if (k.boostT <= 0 || kind !== 'inst') k.boostKind = kind;
+export function startBoost(k, sec) {
     k.boostT = Math.max(k.boostT, sec);
 }
 
 function sub(k, inp, gas, dt, W, ev) {
     const c = k.c, mu = W.grip, s0 = k.s, dir0 = k.dir;
     k.boostT = Math.max(0, k.boostT - dt);
-    k.instWin = Math.max(0, k.instWin - dt);
     k.wallCool = Math.max(0, k.wallCool - dt);
     const boosting = k.boostT > 0;
 
     /* ── 1. 앞뒤 힘: 엔진, 브레이크, 구름저항, 공기저항 ── */
     if (!k.air) {
-        const top = boosting ? (k.boostKind === 'inst' ? c.top * 1.14 : c.boostTop) : c.top;
+        const top = boosting ? c.boostTop : c.top;
         if (inp.brake) {
             k.s = k.s > 0.5 ? k.s - 62 * Math.sqrt(mu) * dt : Math.max(-20, k.s - 26 * dt);
         } else if (gas || boosting) {
@@ -95,10 +87,7 @@ function sub(k, inp, gas, dt, W, ev) {
     }
     if (k.drifting) {
         k.driftTime += dt;
-        if (!inp.drift || k.s < 13 || k.air || (Math.abs(slipOf(k)) < 0.05 && k.driftTime > 0.5)) {
-            k.drifting = false;
-            if (k.driftTime > 0.45 && k.s > 16 && !k.air) k.instWin = 0.6;   // 순간 부스터 기회
-        }
+        if (!inp.drift || k.s < 13 || k.air || (Math.abs(slipOf(k)) < 0.05 && k.driftTime > 0.5)) k.drifting = false;
     }
     k.slide += ((k.drifting ? 1 : 0) - k.slide) * Math.min(1, dt * (k.drifting ? 11 : 4.2));
 

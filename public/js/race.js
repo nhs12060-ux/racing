@@ -111,7 +111,7 @@ export class Race {
                 this.state = 'racing';
                 $('count').className = '';
                 // 스타트 부스터: 출발 직전에 가속을 누르면 튀어 나간다
-                if (inp.gasKey && this.gasSince !== undefined && this.gasSince < 0.7) { startBoost(k, 1, 'nitro'); this.toast('스타트 부스터!'); SFX.boost(); }
+                if (inp.gasKey && this.gasSince !== undefined && this.gasSince < 0.7) { startBoost(k, 1); this.toast('스타트 부스터!'); SFX.boost(); }
             } else {
                 if (inp.gasKey) this.gasSince = this.gasSince === undefined ? 0 : this.gasSince + dt; else this.gasSince = undefined;
                 inp = { steer: inp.steer, idle: true };
@@ -153,7 +153,6 @@ export class Race {
         if (e === 'wall') { SFX.hit(); this.shake = Math.min(1, v / 40); this.burst(k.x, k.y + 0.8, k.z, [1, 0.8, 0.35], 10, 0.28); }
         else if (e === 'bump') { SFX.hit(); this.shake = 0.35; this.burst(k.x, k.y + 0.8, k.z, [1, 1, 0.7], 6, 0.2); }
         else if (e === 'boost') { SFX.boost(); this.shake = 0.3; }
-        else if (e === 'inst') SFX.pad();
         else if (e === 'charge') { SFX.charge(); this.toast('부스터 충전 완료!'); }
         else if (e === 'jump') SFX.jump();
         else if (e === 'land') { SFX.land(v / 60); this.shake = Math.min(0.6, v / 60); for (let i = 0; i < 10; i++) { const a = Math.random() * 6.28; this.smoke.emit(k.x + Math.cos(a), k.y + 0.3, k.z + Math.sin(a), Math.cos(a) * 0.18, 0.06, Math.sin(a) * 0.18, 30, 2.2, 0.85, 0.82, 0.78, 0.45, 2, 0); } }
@@ -182,7 +181,7 @@ export class Race {
         for (const p of this.world.pads) {
             if (Math.abs(k.y - p.y) < 3 && (k.x - p.x) ** 2 + (k.z - p.z) ** 2 < 25 && now - p.last > 1200) {
                 p.last = now;
-                startBoost(k, 1.1, 'pad');
+                startBoost(k, 1.1);
                 k.s = Math.max(k.s, Math.min(k.c.boostTop, k.s + 14));
                 SFX.pad();
                 this.burst(p.x, k.y + 0.5, p.z, [1, 0.85, 0.2], 18, 0.35);
@@ -264,6 +263,7 @@ export class Race {
     rivals(dt) {
         if (this.ai) this.ai.list.forEach(a => {
             const p = a.pose;
+            if (a.padHit) { a.padHit = false; this.burst(p.x, a.y + 0.5, p.z, [1, 0.85, 0.2], 12, 0.35); }
             a.mesh.position.set(p.x, a.y, p.z);
             a.mesh.rotation.y = p.yaw;
             a.mesh.rotation.z += ((a.air ? 0 : -Math.atan(p.tilt)) - a.mesh.rotation.z) * Math.min(1, dt * 9);
@@ -339,7 +339,7 @@ export class Race {
             steer: (k.steer || 0) * 0.42 - slip * 0.7 * k.slide,      // 드리프트 중엔 앞바퀴가 진행 방향으로 카운터 스티어
             roll: u.bike ? -k.steer * Math.min(1, Math.abs(k.s) / 40) * 0.42 - slip * 0.3 : c * 0.085 + slip * 0.05,   // 원심력에 바깥으로 쏠림
             pitch: Math.max(-0.05, Math.min(0.06, -k.ax * 0.0006)),   // 가속하면 앞이 들리고 브레이크면 숙는다
-            brake: this.braking, boost: k.boostT > 0 ? (k.boostKind === 'inst' ? 'inst' : 'nitro') : false
+            brake: this.braking, boost: k.boostT > 0 ? 'nitro' : false
         });
         const sh = u.shadow, h = Math.max(0, k.y - k.groundY);
         sh.position.y = (0.05 - h) / u.scale; sh.material.opacity = 0.55 * Math.max(0.2, 1 - h / 14);
