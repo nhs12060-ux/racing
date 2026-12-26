@@ -393,7 +393,7 @@ function leg(b, id, hip, kn, ft, s) {
 const POSES = {
     stand: { lean: 0, head: [0, 0.93, 0], elbow: [0.38, 0.14, 0.02], hand: [0.47, -0.08, 0.09], knee: [0.135, -0.24, 0.03], foot: [0.155, -0.46, 0.0] },
     sit: { lean: 0, head: [0, 0.91, 0.03], elbow: [0.4, 0.14, 0.22], hand: [0.19, 0.2, 0.5], knee: [0.16, 0.04, 0.42] },
-    ride: { lean: 0.14, head: [0, 0.92, 0.09], elbow: [0.42, 0.26, 0.04], hand: [0.66, 0.2, 0.1], knee: [0.2, -0.22, 0.14], foot: [0.17, -0.44, 0.0] },   // 검 위에서 균형 잡기
+    ride: { lean: 0.16, turn: -1.2, head: [0, 0.91, 0.1], elbow: [0.42, 0.25, 0.08], hand: [0.68, 0.27, 0.12], knee: [0.26, -0.2, 0.15], foot: [0.31, -0.42, 0.0] },   // 옆으로 서서 균형 잡기: 고개만 가는 쪽(-x)으로 돌린다
     bike: { lean: 0.72, head: [0, 0.7, 0.5], elbow: [0.44, 0.1, 0.6], hand: [0.42, 0.06, 0.94], knee: [0.34, -0.06, 0.42], foot: [0.3, -0.56, 0.02] }
 };
 
@@ -411,11 +411,26 @@ function clay() {
     clayMat.userData.shared = true;
     return clayMat;
 }
+/* 날씬한 체형: 몸통은 좌우·앞뒤로 좁히고, 팔다리는 뼈대 쪽으로 당긴다 (옷 무늬까지 함께 줄어든다) */
+const SLIM = { x: 0.84, z: 0.87, limb: 0.85 };
+function thin(list, bones) {
+    const p = V(0, 0, 0), q = V(0, 0, 0), best = V(0, 0, 0), lines = bones.slice(1).map((b, i) => new THREE.Line3(bones[i], b));
+    list.forEach(g => {
+        const a = g.attributes.position;
+        for (let i = 0; i < a.count; i++) {
+            p.fromBufferAttribute(a, i);
+            let d = 1e9;
+            lines.forEach(l => { l.closestPointToPoint(p, true, q); const e = q.distanceToSquared(p); if (e < d) { d = e; best.copy(q); } });
+            p.lerpVectors(best, p, SLIM.limb);
+            a.setXYZ(i, p.x, p.y, p.z);
+        }
+    });
+}
 function parts(id, pose) {
     const key = id + pose;
     if (cache[key]) return cache[key];
     const P = POSES[pose], b = new Clay();
-    const headM = new THREE.Matrix4().makeTranslation(...P.head), torsoM = new THREE.Matrix4().makeRotationX(P.lean);
+    const headM = new THREE.Matrix4().makeRotationY(P.turn || 0).setPosition(...P.head), torsoM = new THREE.Matrix4().makeRotationX(P.lean).scale(V(SLIM.x, 1, SLIM.z));
     b.m.copy(torsoM);
     b.fx(WEAR[id].cloth).ball(WEAR[id].leg, 0.245, 0, -0.03, 0, 1, 0.62, 0.86);
     torso(b, id);
@@ -424,11 +439,15 @@ function parts(id, pose) {
     const j = (p, s) => V(p[0] * s, p[1], p[2]);
     b.pair(s => {
         const sh = V(s * 0.225, 0.385, 0).applyMatrix4(torsoM), el = j(P.elbow, s), ha = j(P.hand, s), wr = el.clone().lerp(ha, 0.8);
+        let from = b.list.length;
         sleeve(b, id, sh, el, wr, s);
+        thin(b.list.slice(from), [sh, el, wr]);
         hand(b, id, ha, ha.clone().sub(el), s);
-        const hip = V(s * 0.125, -0.04, 0), kn = j(P.knee, s), ft = P.foot ? j(P.foot, s) : null;
-        if (ft && (pose === 'stand' || pose === 'ride') && X.spread[id]) { ft.x += s * X.spread[id]; kn.x += s * X.spread[id] * 0.6; }
+        const hip = V(s * 0.125 * SLIM.x, -0.04, 0), kn = j(P.knee, s), ft = P.foot ? j(P.foot, s) : null;
+        if (ft && pose === 'stand' && X.spread[id]) { ft.x += s * X.spread[id]; kn.x += s * X.spread[id] * 0.6; }
+        from = b.list.length;
         leg(b, id, hip, kn, ft, s);
+        thin(b.list.slice(from), ft ? [hip, kn, ft] : [hip, kn]);
         if (ft) shoe(b, id, ft.x, ft.y - 0.01, ft.z + 0.02, s);
     });
     if (id === 5 && pose !== 'sit') X.tail(b);

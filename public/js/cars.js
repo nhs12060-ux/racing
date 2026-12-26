@@ -694,8 +694,10 @@ const MODELS = {
         for (let i = 0; i < 5; i++) for (let q = 0; q < 4; q++) { const a = q * PI / 2, z = -1.52 - i * 0.24; b.box(paint, q % 2 ? 0.03 : 0.13, q % 2 ? 0.13 : 0.03, 0.13, Math.sin(a) * 0.142, H + Math.cos(a) * 0.142, z, q % 2 ? PI / 4 : 0, q % 2 ? 0 : PI / 4); }
         b.center(Y, two([[0.17, 0.17, -2.6], [0.2, 0.2, -2.68], [0.25, 0.22, -2.92], [0.16, 0.16, -3.0]]));
         b.box(tail, 0.2, 0.2, 0.03, 0, H, -3.0);
-        b.seat = sit(0, H + 0.08 + 0.52 * 0.92, 0.45, 0.92, 'ride');
-        return { bike: true, hover: true, wheels: [[0.4, 1.5, 0.4, 0.2], [0.4, -1.3, 0.4, 0.2]], style: 'neon', flame: [[0, H, -3.1]] };
+        const k = 0.72;                                       // 검 전체 크기
+        b.parts.forEach(list => list.forEach(g => g.translate(0, -H, 0).scale(k, k, k).translate(0, H, 0)));
+        b.seat = { ...sit(0, H + 0.06 + 0.5 * 0.92, 0.42, 0.92, 'ride'), ry: PI / 2 };   // 옆으로 서서 탄다
+        return { bike: true, hover: true, wheels: [[0.3, 1.1, 0.4, 0.2], [0.3, -1.0, 0.4, 0.2]], style: 'neon', flame: [[0, H, -3.1 * k]] };
     }
 };
 
@@ -760,6 +762,7 @@ export function buildCar(id, color, char = 1) {
     if (b.seat) {
         const p = buildCharacter(char, b.seat.pose);
         p.position.set(b.seat.x, b.seat.y, b.seat.z);
+        p.rotation.y = b.seat.ry || 0;
         p.scale.setScalar(b.seat.s);
         chassis.add(p);
     }
@@ -783,7 +786,7 @@ export function buildCar(id, color, char = 1) {
         chassis.add(g);
         return g;
     });
-    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(info.bike ? 2 : 3.4, 6), new THREE.MeshBasicMaterial({ map: glowTex(), transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 }));
+    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(info.bike ? 2 : 3.4, info.hover ? 4.8 : 6), new THREE.MeshBasicMaterial({ map: glowTex(), transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 }));
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.05;
     shadow.renderOrder = 1;
