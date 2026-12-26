@@ -3,7 +3,8 @@
 브라우저에서 바로 즐기는 3D 레이싱 게임. 빌드 과정 없이 `public/` 폴더가 그대로 게임입니다.
 
 - 캐릭터 3명 · 탈것 14종 · 맵 16개 · AI 대전 3단계 · 최대 8인 온라인 멀티
-- PC 키보드와 휴대폰 터치 조작, 방 초대 QR코드 타이어 마찰을 계산하는 드리프트 물리
+- PC 키보드와 휴대폰 터치 조작, 방 초대 QR코드
+- 미끄럼각과 타이어 마찰을 계산하는 드리프트 물리
 - Firebase 인증 + Realtime Database (연결하지 않으면 이 기기에만 저장하는 오프라인 모드)
 
 ## 내 컴퓨터에서 실행
@@ -48,7 +49,8 @@ npx firebase-tools deploy --only hosting,database --project 내프로젝트ID
 | --- | --- |
 | `js/physics.js` | 차량 물리 (엔진·마찰·드리프트·충돌·점프) |
 | `js/cars.js` | 차량 능력치, 3D 모델, 색상, 업그레이드 |
-| `js/characters.js` | 캐릭터 3D 모델과 특성 | · `js/maps.js` | 트랙 생성기, 맵 1~10 · 새 맵과 난이도 |
+| `js/characters.js` | 캐릭터 3D 모델과 특성 |
+| `js/tracks.js` · `js/maps.js` | 트랙 생성기, 맵 1~10 · 새 맵과 난이도 |
 | `js/world.js` | 도로·가드레일·배경·날씨, 지면 조회 |
 | `js/race.js` · `js/ai.js` | 레이스 진행과 HUD · AI 레이서 |
 | `js/lobby.js` · `js/main.js` | 메인 화면 3D 배경 · 메뉴와 보상 |
@@ -57,5 +59,6 @@ npx firebase-tools deploy --only hosting,database --project 내프로젝트ID
 
 ## 알아 둘 점
 
+- 관리자(코인 무제한)는 구글 로그인 이메일의 SHA-256 해시로 확인합니다. `js/backend.js` 의 `ADMINS` 에 해시를 추가하면 늘릴 수 있습니다.
 - 코인과 기록은 게임 화면에서 계산해 저장합니다. 규칙이 비정상적인 값(한 번에 큰 코인, 20초 미만 기록 등)은 막지만, 작정한 조작까지 완전히 막으려면 Cloud Functions 검증이 필요합니다.
 - 예전 구글 시트의 계정과 기록은 옮겨 오지 않았습니다.
