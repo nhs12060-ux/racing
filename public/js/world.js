@@ -106,12 +106,12 @@ export function query(roadList, wedgeList, px, pz, refY) {
             if (i < 0) continue;
             const s = surfaceAt(R, i, px, pz);
             if (!s) continue;
-            const c = { R, i, y: s.y, lat: s.lat, cx: s.cx, cz: s.cz, ex: s.lat - (R.w - 1.8) };
+            const c = { R, i, y: s.y, lat: s.lat, cx: s.cx, cz: s.cz, ex: s.lat - (R.w - 1.55) };
             if (!near || c.ex < near.ex) near = c;
             if (s.lat <= R.w + 1.5) cands.push(c);
         }
     }
-    if (!cands.length) return { off: true, y: 0, excess: near.ex, R: near.R, i: near.i, cx: near.cx, cz: near.cz, lim: near.R.w - 1.8 };
+    if (!cands.length) return { off: true, y: 0, excess: near.ex, R: near.R, i: near.i, cx: near.cx, cz: near.cz, lim: near.R.w - 1.55 };
     let pool = cands.filter(c => c.y <= refY + 1.5);
     if (!pool.length) pool = [cands.reduce((a, c) => (c.y < a.y ? c : a))];
     const maxY = Math.max(...pool.map(c => c.y));
@@ -120,7 +120,7 @@ export function query(roadList, wedgeList, px, pz, refY) {
     const wall = same.reduce((a, c) => (c.ex < a.ex ? c : a));
     let wy = 0;
     for (const w of wedgeList) if (Math.abs(best.y - w.baseY) < 2.4) wy = Math.max(wy, wedgeHeightAt(w, px, pz));
-    return { off: false, y: best.y + wy + 0.06, R: best.R, i: best.i, lat: best.lat, excess: wall.ex, cx: wall.cx, cz: wall.cz, lim: wall.R.w - 1.8 };
+    return { off: false, y: best.y + wy + 0.06, R: best.R, i: best.i, lat: best.lat, excess: wall.ex, cx: wall.cx, cz: wall.cz, lim: wall.R.w - 1.55 };
 }
 
 /* 체크무늬 아치 (출발선·로비 공용). 길 방향이 z축 */

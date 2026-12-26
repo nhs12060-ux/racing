@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { createWorld, disposeTree, ParticleSystem, makeNameLabel } from './world.js';
 import { MAPS } from './maps.js';
 import { CARS, buildCar, carStats, paintColor } from './cars.js';
-import { createKart, stepKart, slipOf, wrap, collide, startBoost, KMH } from './physics.js';
+import { createKart, stepKart, slipOf, wrap, collide, startBoost, respawn, KMH } from './physics.js';
 import { AiField } from './ai.js';
 import { readInput, clearInput } from './input.js';
 import { SFX } from './audio.js';
@@ -43,7 +43,7 @@ class SkidMarks {
 }
 
 export class Race {
-    /* opt: {mode:'solo'|'ai'|'multi', map, level, room, me:{id,name,car,paint,ups}, best, onFinish, toast} */
+    /* opt: {mode:'solo'|'ai'|'multi', map, level, room, me:{id,name,car,char,paint,ups}, best, onFinish, toast} */
     constructor(opt) {
         Object.assign(this, opt);
         this.cfg = MAPS[opt.map];
@@ -61,14 +61,14 @@ export class Race {
         if (this.mode === 'multi') slot = Math.max(0, this.room.order.indexOf(this.me.id));
         if (this.mode === 'ai') slot = 4;
         const fair = this.mode === 'multi';                          // 멀티는 업그레이드 없이 공정하게
-        this.kart = createKart(carStats(this.me.car, fair ? {} : this.me.ups), this.world.spawn(slot));
-        this.car = buildCar(this.me.car, paintColor(this.me.car, this.me.paint));
+        this.kart = createKart(carStats(this.me.car, fair ? {} : this.me.ups, this.me.char), this.world.spawn(slot));
+        this.car = buildCar(this.me.car, paintColor(this.me.car, this.me.paint), this.me.char);
         this.scene.add(this.car);
 
         this.ai = null;
         if (this.mode === 'ai') {
             this.ai = new AiField(this.world, this.level, 5, [0, 1, 2, 3, 5]);
-            this.ai.list.forEach(a => { a.mesh = this.addRival(a.car, CARS[a.car].color, a.name); });
+            this.ai.list.forEach(a => { a.mesh = this.addRival(a.car, CARS[a.car].color, a.name, a.char); });
         }
         this.remotes = new Map();
 
@@ -90,10 +90,10 @@ export class Race {
         this.drawHud(true);
     }
 
-    addRival(carId, color, name) {
-        const m = buildCar(carId, color);
+    addRival(carId, color, name, char) {
+        const m = buildCar(carId, color, char);
         const l = makeNameLabel(name);
-        l.position.y = 4;
+        l.position.y = 3.6;
         m.add(l);
         this.scene.add(m);
         return m;
@@ -123,7 +123,7 @@ export class Race {
             const bx = k.x, bz = k.z;
             stepKart(k, inp, dt, this.world, (e, v) => this.event(e, v));
             this.hitOthers();
-            if (this.state === 'racing') { this.checkPads(now); this.progress(dt, bx, bz); }
+            if (this.state === 'racing') { this.checkPads(now); this.progress(dt, bx, bz); this.rescue(dt, inp); }
         }
         if (this.ai && this.state !== 'countdown') this.ai.update(dt, this.elapsed, this.playerS());
         this.rivals(dt);
@@ -188,6 +188,18 @@ export class Race {
                 this.burst(p.x, k.y + 0.5, p.z, [1, 0.85, 0.2], 18, 0.35);
             }
         }
+    }
+
+    /* 가속하는데도 벽에 막혀 못 나가거나 역주행이 4초 이어지면 도로 가운데로, 제 방향으로 옮겨 준다 */
+    rescue(dt, inp) {
+        const k = this.kart, F = this.world.frames;
+        this.stuckT = this.next !== this.stuckAt || inp.brake || !inp.gas || k.air || Math.abs(k.s) > 14 ? 0 : (this.stuckT || 0) + dt;
+        this.stuckAt = this.next;
+        if (this.stuckT < 3.5 && this.wrong < 4) return;
+        const f = F[(this.next - 1 + F.length) % F.length];
+        this.stuckT = this.wrong = 0;
+        k.safe = { x: f.x, y: f.y, z: f.z, angle: Math.atan2(f.tx, f.tz) };
+        respawn(k, (e, v) => this.event(e, v));
     }
 
     /* 진행도·역주행·랩 */
@@ -282,7 +294,7 @@ export class Race {
             if (!r) {
                 if (this.state === 'finished' && pl.race !== this.raceNo) return;
                 const sp = this.world.spawn(Math.max(0, order.indexOf(id)));
-                r = { name: pl.name, car: pl.car, buf: [], last: 0, p: { x: sp.x, y: sp.y, z: sp.z, w: sp.angle, d: sp.angle, s: 0, g: 0, f: 0 }, mesh: this.addRival(pl.car, paintColor(CARS[pl.car] ? pl.car : 1, pl.paint), pl.name) };
+                r = { name: pl.name, car: pl.car, buf: [], last: 0, p: { x: sp.x, y: sp.y, z: sp.z, w: sp.angle, d: sp.angle, s: 0, g: 0, f: 0 }, mesh: this.addRival(pl.car, paintColor(CARS[pl.car] ? pl.car : 1, pl.paint), pl.name, pl.char) };
                 r.mesh.position.set(sp.x, sp.y, sp.z); r.mesh.rotation.y = sp.angle;
                 this.remotes.set(id, r);
             }
@@ -319,7 +331,7 @@ export class Race {
             brake: this.braking, boost: k.boostT > 0 ? (k.boostKind === 'inst' ? 'inst' : 'nitro') : false
         });
         const sh = u.shadow, h = Math.max(0, k.y - k.groundY);
-        sh.position.y = 0.05 - h; sh.material.opacity = 0.55 * Math.max(0.2, 1 - h / 14);
+        sh.position.y = (0.05 - h) / u.scale; sh.material.opacity = 0.55 * Math.max(0.2, 1 - h / 14);
     }
     wheelAt(side) {
         const k = this.kart, [x, z] = this.car.userData.rear[side], s = Math.sin(k.yaw), c = Math.cos(k.yaw);

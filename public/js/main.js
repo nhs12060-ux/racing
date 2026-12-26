@@ -4,7 +4,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { store, settings, saveSettings } from './store.js';
 import { backend } from './backend.js';
 import { MAPS, MAP_IDS } from './maps.js';
-import { CARS, CAR_IDS, PAINTS, UPGRADES, STAT_LABELS, carRadar, upCost, paintColor, setCarEnv } from './cars.js';
+import { CARS, CAR_IDS, PAINTS, UPGRADES, STAT_LABELS, carRadar, carScore, upCost, paintColor, setCarEnv } from './cars.js';
+import { CHARS, CHAR_IDS } from './characters.js';
 import { createLobby } from './lobby.js';
 import { Race, fmt, drawTrack } from './race.js';
 import { LEVELS } from './ai.js';
@@ -51,7 +52,7 @@ function ask(title, html, ok = '확인', cancel = '취소') {
 }
 
 /* ───────── 메인 화면 ───────── */
-const FACE = `<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#dff1ff"/><path d="M12 100q4-26 38-26t38 26z" fill="#4c1d95"/><circle cx="50" cy="46" r="27" fill="#ffe0c7"/><path d="M20 48q-2-34 30-34t30 34q-6-14-16-17-22 6-34-2-8 7-10 19z" fill="#6b3f22"/><circle cx="40" cy="50" r="3.6" fill="#2b1a12"/><circle cx="60" cy="50" r="3.6" fill="#2b1a12"/><path d="M44 61q6 5 12 0" stroke="#b4523a" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M24 30q26-20 52 0l-3 7q-23-13-46 0z" fill="#8b3ff0"/></svg>`;
+const FACE = `<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#91bad3"/><circle cx="50" cy="39.5" r="15.9" fill="#c6dcea"/><path d="M17.6 100V79.5C17.6 71 34 63.5 50 63.5S82.5 71 82.5 79.5V100z" fill="#c6dcea"/></svg>`;
 function drawAvatar() {
     const a = store.get('avatar'), el = $('avatar-img');
     el.innerHTML = a ? '' : FACE;
@@ -62,19 +63,21 @@ function tickets() {
     if (p.ticketDay !== today) { p.ticketDay = today; p.tickets = 3; }
     return p.tickets;
 }
+const coins = () => (backend.admin ? '∞' : won(backend.profile.coins));
 function refresh() {
     const p = backend.profile;
     $('my-name').firstElementChild.textContent = p.name;
     $('c-trophy').textContent = won(p.trophies);
     $('c-ticket').textContent = tickets() + '/3';
-    $('c-coin').textContent = $('p-coin').textContent = won(p.coins);
+    $('c-coin').textContent = $('p-coin').textContent = coins();
     $('net').textContent = backend.mode === 'firebase' ? (backend.guest ? '온라인 · 게스트' : '온라인 · 로그인됨') : '오프라인 모드 · 이 기기에만 저장';
     $('net').classList.toggle('on', backend.mode === 'firebase');
     const rec = MAP_IDS.find(id => !p.records[id]) || ui.map;           // 아직 안 달려 본 쉬운 맵을 추천
     $('pick').dataset.map = rec;
     $('pick').querySelector('b').textContent = MAPS[rec].name;
     mapThumb($('pick').querySelector('canvas'), rec);
-    lobby.setCar(p.car, paintColor(p.car, p.paint));
+    lobby.setCar(p.car, paintColor(p.car, p.paint), p.char);
+    $('b-login').textContent = backend.guest ? '로그인' : backend.admin ? '관리자' : '내 계정';
 }
 const outline = {};
 function mapPoints(id) {
@@ -100,16 +103,17 @@ function mapThumb(cv, id) {
 }
 
 /* ───────── 창 ───────── */
-const TITLES = { play: '게임 시작', garage: '자동차 선택', shop: '상점', upgrade: '카트 업그레이드', settings: '설정', ranking: '랭킹', room: '멀티 레이스', account: '계정' };
+const TITLES = { play: '게임 시작', chars: '캐릭터 선택', garage: '자동차 선택', shop: '상점', upgrade: '카트 업그레이드', settings: '설정', ranking: '랭킹', room: '멀티 레이스', account: '계정' };
 const body = $('p-body');
 function open(name) {
     panel = name;
     $('p-title').textContent = TITLES[name];
-    const side = name === 'garage' || name === 'shop' || name === 'upgrade';
+    const side = name === 'chars' || name === 'garage' || name === 'shop' || name === 'upgrade';
     $('panel').classList.toggle('side', side);
     $('panel').classList.remove('hide');
     $('home').classList.toggle('hide', side);
-    lobby.setView(side ? 'garage' : 'home');
+    lobby.setView(name === 'chars' ? 'char' : side ? 'garage' : 'home');
+    if (name === 'chars') ui.char = backend.profile.char;
     if (name === 'upgrade') ui.upCar = backend.profile.car;
     if (side) ui.look = { car: backend.profile.car, paint: backend.profile.paint };
     render();
@@ -131,17 +135,25 @@ const VIEWS = {
     play() {
         const modes = [['solo', '타임어택', '혼자 최고 기록 도전'], ...Object.entries(LEVELS).map(([k, l]) => ['ai:' + k, 'AI 대전 · ' + l.label, `AI 5명 · 코인 ×${l.coin}`])];
         body.innerHTML = `<div class="seg">${modes.map(([k, n, d]) => `<button data-act="mode:${k}" class="${ui.mode === k ? 'on' : ''}">${n}<small>${d}</small></button>`).join('')}<button data-act="go:room">멀티 레이스<small>친구와 최대 8명</small></button></div>
-            <h3>트랙을 누르면 바로 출발합니다</h3><div class="maps">${MAP_IDS.map(id => mapCard(id, id === ui.map)).join('')}</div>`;
+            <h3>트랙 고르기</h3><div class="maps">${MAP_IDS.map(id => mapCard(id, id === ui.map)).join('')}</div>
+            <div class="foot go"><span><small>고른 트랙</small><b>${MAPS[ui.map].name}</b></span><button class="act main" data-act="race"><i class="fa-solid fa-flag-checkered"></i> 게임 시작</button></div>`;
         thumbs();
+    },
+    chars() {
+        const id = ui.char, c = CHARS[id], using = backend.profile.char === id;
+        lobby.setHero(id);
+        body.innerHTML = `<h3>${c.name}</h3><dl class="info"><dt>포지션</dt><dd>${c.role}</dd><dt>특징</dt><dd>${c.trait}</dd><dt>컬러</dt><dd>${c.tone}</dd><dt>효과</dt><dd>${c.effect}</dd></dl>
+            <div class="cars">${CHAR_IDS.map(i => `<button class="carc ${i === id ? 'on' : ''}" data-act="char:${i}"><i style="background:${css(CHARS[i].color)}"></i><b>${CHARS[i].name}</b><small>${CHARS[i].role} · ${CHARS[i].trait}</small><em>${backend.profile.char === i ? '사용 중' : ''}</em></button>`).join('')}</div>
+            <div class="foot"><button class="act wide main" data-act="pickchar" ${using ? 'disabled' : ''}>${using ? '지금 쓰는 캐릭터입니다' : c.name + ' 선택하기'}</button></div>`;
     },
     garage() { carPanel(false); },
     shop() { carPanel(true); },
     upgrade() {
         const p = backend.profile, id = ui.upCar, up = p.ups[id] || {};
-        lobby.setCar(id, paintColor(id, p.paint));
+        lobby.setCar(id, paintColor(id, p.paint), p.char);
         body.innerHTML = `<label class="field">강화할 차<select data-change="upcar">${CAR_IDS.filter(i => p.cars[i]).map(i => `<option value="${i}" ${i === id ? 'selected' : ''}>${CARS[i].name}</option>`).join('')}</select></label>
             ${statView(id, up, Object.keys(up).length ? carRadar(id) : null, '업그레이드 전')}
-            ${UPGRADES.map(u => { const lv = up[u.id] || 0, c = upCost(lv); return `<div class="up"><div><b>${u.name}</b> <small>${u.desc}</small><div class="pips">${[0, 1, 2, 3, 4].map(i => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</div></div><button class="act gold" data-act="up:${u.id}" ${lv >= 5 || p.coins < c ? 'disabled' : ''}>${lv >= 5 ? '최대' : `<i class="fa-solid fa-coins"></i> ${c}`}</button></div>`; }).join('')}
+            ${UPGRADES.map(u => { const lv = up[u.id] || 0, c = upCost(lv); return `<div class="up"><div><b>${u.name}</b> <small>${u.desc}</small><div class="pips">${[0, 1, 2, 3, 4].map(i => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</div></div><button class="act gold" data-act="up:${u.id}" ${lv >= 5 || !backend.canPay(c) ? 'disabled' : ''}>${lv >= 5 ? '최대' : `<i class="fa-solid fa-coins"></i> ${c}`}</button></div>`; }).join('')}
             <p class="note">업그레이드는 타임어택과 AI 대전에 적용됩니다. 멀티 레이스는 모두 기본 성능으로 공정하게 달립니다.</p>`;
     },
     settings() {
@@ -155,15 +167,16 @@ const VIEWS = {
             <span><kbd>←</kbd> <kbd>→</kbd></span><span>핸들</span><span><kbd>↑</kbd></span><span>가속</span><span><kbd>↓</kbd></span><span>브레이크 · 후진</span>
             <span><kbd>Shift</kbd> + <kbd>←</kbd><kbd>→</kbd></span><span>드리프트 (게이지가 차면 부스터 충전, 최대 2개)</span><span><kbd>Space</kbd></span><span>부스터</span>
             <span><kbd>C</kbd></span><span>뒤 보기</span><span><kbd>R</kbd></span><span>트랙으로 복귀</span><span><kbd>Esc</kbd></span><span>일시정지</span></div>
-            <p class="note" style="margin-top:1rem"><b>요령</b> · 드리프트를 끝낸 직후 <kbd>↑</kbd>를 다시 누르면 순간 부스터가 나갑니다. 출발 신호 직전에 <kbd>↑</kbd>를 누르면 스타트 부스터! 빠를수록 핸들이 덜 꺾이니 급커브 전에는 살짝 감속하세요. Shift 대신 <kbd>K</kbd>도 됩니다.</p></div></div>`;
+            <p class="note" style="margin-top:1rem"><b>휴대폰</b> · 화면 왼쪽 화살표로 핸들, 오른쪽 버튼으로 드리프트·부스터·브레이크를 씁니다. 가로로 돌리면 더 넓게 보입니다.</p><p class="note" style="margin-top:.6rem"><b>요령</b> · 드리프트를 끝낸 직후 <kbd>↑</kbd>를 다시 누르면 순간 부스터가 나갑니다. 출발 신호 직전에 <kbd>↑</kbd>를 누르면 스타트 부스터! 빠를수록 핸들이 덜 꺾이니 급커브 전에는 살짝 감속하세요. Shift 대신 <kbd>K</kbd>도 됩니다.</p></div></div>`;
     },
     account() {
-        if (backend.mode !== 'firebase') { body.innerHTML = `<p class="note">지금은 오프라인 모드라 기록이 이 기기에만 저장됩니다.<br>Firebase에 연결해 배포하면 로그인, 전체 랭킹, 온라인 멀티를 쓸 수 있습니다.</p>`; return; }
-        if (!backend.guest) { body.innerHTML = `<p style="margin-bottom:1rem"><b>${esc(backend.name)}</b> 님으로 로그인되어 있습니다.</p><button class="act ghost" data-act="logout">로그아웃</button>`; return; }
-        body.innerHTML = `<form id="f-acc" style="max-width:26rem"><label class="field">닉네임<input type="text" name="name" maxlength="12" autocomplete="username" required></label>
+        const off = backend.mode !== 'firebase';
+        if (!backend.guest) { body.innerHTML = `<p style="margin-bottom:1rem"><b>${esc(backend.name)}</b> 님으로 로그인되어 있습니다.${backend.admin ? ' <span class="chip">관리자 · 코인 무제한</span>' : ''}</p><div class="btns" style="max-width:26rem"><button class="act" data-act="rename">이름 바꾸기</button><button class="act ghost" data-act="logout">로그아웃</button></div>`; return; }
+        body.innerHTML = `${off ? '<p class="note warn"><b>아직 로그인할 수 없습니다.</b> 게임이 Firebase에 연결되지 않아 기록이 이 기기에만 저장됩니다. 연결하면 아래 로그인이 바로 켜집니다.</p>' : ''}
+            <form id="f-acc" style="max-width:26rem"><fieldset ${off ? 'disabled' : ''}><button type="button" class="act wide google" data-act="google"><svg viewBox="0 0 48 48"><path fill="#4285f4" d="M45 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h11.8c-.5 2.7-2.1 5-4.4 6.6v5.5h7.1c4.1-3.8 6.5-9.4 6.5-16.1z"/><path fill="#34a853" d="M24 46c5.9 0 10.9-2 14.5-5.4l-7.1-5.5c-2 1.3-4.5 2.1-7.4 2.1-5.7 0-10.5-3.9-12.3-9.1H4.4v5.7C8 41 15.4 46 24 46z"/><path fill="#fbbc05" d="M11.7 28.1a13 13 0 0 1 0-8.2v-5.7H4.4a22 22 0 0 0 0 19.6z"/><path fill="#ea4335" d="M24 10.8c3.2 0 6.1 1.1 8.4 3.3l6.3-6.3C34.9 4.2 29.9 2 24 2 15.4 2 8 7 4.4 14.2l7.3 5.7C13.5 14.7 18.3 10.8 24 10.8z"/></svg>구글로 로그인</button><p class="or">또는</p><label class="field">닉네임<input type="text" name="name" maxlength="12" autocomplete="username" required></label>
             <label class="field">비밀번호 (6자 이상)<input type="password" name="pw" maxlength="40" autocomplete="current-password" required></label>
-            <div class="btns" style="margin-top:0"><button class="act" value="login">로그인</button><button class="act ghost" value="register">회원가입</button></div></form>
-            <p class="note" style="margin-top:1rem">회원가입하면 지금 게스트로 모은 코인과 기록이 그대로 이어집니다.</p>`;
+            <div class="btns" style="margin-top:0"><button class="act" value="login">로그인</button><button class="act ghost" value="register">회원가입</button></div></fieldset></form>
+            <p class="note" style="margin-top:1rem">회원가입하면 지금 게스트로 모은 코인과 기록이 그대로 이어집니다. 나중에 이름을 바꿔도 로그인할 때는 처음 가입한 닉네임을 씁니다.</p>`;
         $('f-acc').onsubmit = e => {
             e.preventDefault();
             const f = new FormData(e.target), reg = e.submitter && e.submitter.value === 'register';
@@ -194,7 +207,7 @@ const VIEWS = {
         const link = location.origin + location.pathname + '?room=' + room.code;
         if (body.dataset.room !== room.code || !$('rm-list')) {
             body.dataset.room = room.code;
-            body.innerHTML = `<div class="two"><div><small class="note">방 코드</small><div class="code">${room.code}</div>${backend.mode === 'local' ? '<p class="note">같은 브라우저의 다른 탭에서 이 코드를 입력하면 참여할 수 있습니다.</p>' : '<div style="display:flex;gap:1rem;align-items:center;margin:.6rem 0 1rem"><div id="qr"></div><button class="act ghost" data-act="copy">초대 링크<br>복사</button></div>'}</div>
+            body.innerHTML = `<div class="two"><div><small class="note">방 코드</small><div class="code">${room.code}</div>${backend.mode === 'local' ? '<p class="note warn">Firebase에 연결되면 여기에 초대 QR코드가 나타납니다. 지금은 같은 브라우저의 다른 탭에서만 이 코드로 참여할 수 있습니다.</p>' : '<div class="invite"><div id="qr"></div><p class="note">휴대폰 카메라로 QR코드를 찍으면 이 방으로 바로 들어옵니다.</p><button class="act" data-act="copy">초대 링크 복사</button></div>'}</div>
                 <div><div id="rm-info"></div><h3 id="rm-cnt"></h3><ul class="rows" id="rm-list"></ul><div class="btns"><button class="act ghost" data-act="leave">나가기</button><button class="act" id="rm-go" data-act="start">레이스 시작</button></div></div></div>`;
             if (backend.mode !== 'local') loadQr(link);
         }
@@ -234,18 +247,23 @@ function statView(id, up, cmp, cmpName) {
 /* 차고 + 상점 */
 function carPanel(shop) {
     const p = backend.profile, L = ui.look, c = CARS[L.car], own = p.cars[L.car], ownP = p.paints[L.paint], paint = PAINTS[L.paint];
-    lobby.setCar(L.car, paintColor(L.car, L.paint));
+    lobby.setCar(L.car, paintColor(L.car, L.paint), p.char);
     const ids = shop ? CAR_IDS.filter(i => !p.cars[i]) : CAR_IDS;
     const need = (own ? 0 : c.price) + (ownP ? 0 : paint.price);
     const using = p.car === L.car && p.paint === L.paint;
     body.innerHTML = `<h3>${c.name}</h3>${statView(L.car, p.ups[L.car], L.car === p.car ? null : carRadar(p.car, p.ups[p.car]), '지금 타는 차 (' + CARS[p.car].name + ')')}
         <h3>색상 · ${paint.name}</h3><div class="paints">${PAINTS.map(q => `<button data-act="paint:${q.id}" class="${q.id === L.paint ? 'on' : ''}" title="${q.name}" aria-label="${q.name}" style="background:${css(q.color === null ? c.color : q.color)}">${p.paints[q.id] ? '' : `<small>${q.price}</small>`}</button>`).join('')}</div>
-        <h3>${shop ? '새 차 구입' : '내 차고'}</h3><div class="cars">${ids.length ? ids.map(i => `<button class="carc ${i === L.car ? 'on' : ''}" data-act="car:${i}"><i style="background:${css(CARS[i].color)}"></i><b>${CARS[i].name}</b><small>${CARS[i].desc}</small><em>${p.cars[i] ? (p.car === i ? '사용 중' : '보유') : `<i class="fa-solid fa-coins" style="color:var(--gold)"></i> ${won(CARS[i].price)}`}</em></button>`).join('') : '<p class="note">모든 차를 모았습니다!</p>'}</div>
-        <div class="foot"><button class="act wide ${need ? 'gold' : ''}" data-act="take" ${(need && p.coins < need) || using ? 'disabled' : ''}>${using ? '지금 타는 차입니다' : need ? (p.coins < need ? `코인이 ${won(need - p.coins)}개 부족합니다` : `${won(need)} 코인으로 구입하고 타기`) : '이 차 타기'}</button></div>`;
+        <h3>${shop ? '새 차 구입' : '내 차고'}</h3><div class="cars">${ids.length ? ids.map(i => `<button class="carc ${i === L.car ? 'on' : ''}" data-act="car:${i}"><i style="background:${css(CARS[i].color)}"></i><b>${CARS[i].name}</b><small>${CARS[i].desc}</small><em><span class="score">종합 ${carScore(i)}</span>${p.cars[i] ? (p.car === i ? '사용 중' : '보유') : `<i class="fa-solid fa-coins" style="color:var(--gold)"></i> ${won(CARS[i].price)}`}</em></button>`).join('') : '<p class="note">모든 차를 모았습니다!</p>'}</div>
+        <div class="foot"><button class="act wide ${need ? 'gold' : 'main'}" data-act="take" ${!backend.canPay(need) || using ? 'disabled' : ''}>${using ? '지금 타는 차입니다' : need ? (!backend.canPay(need) ? `코인이 ${won(need - p.coins)}개 부족합니다` : `${won(need)} 코인으로 구입하고 타기`) : '이 차 타기'}</button></div>`;
 }
 
 const ACT = {
-    map(v) { ui.map = Number(v); store.set('map', ui.map); start({ mode: ui.mode.split(':')[0], level: ui.mode.split(':')[1], map: ui.map }); },
+    map(v) { ui.map = Number(v); store.set('map', ui.map); const y = body.scrollTop; render(); body.scrollTop = y; },
+    race() { goFull(); start({ mode: ui.mode.split(':')[0], level: ui.mode.split(':')[1], map: ui.map }); },
+    char(v) { ui.char = Number(v); render(); },
+    pickchar() { const p = backend.profile; p.char = ui.char; backend.save(); refresh(); render(); SFX.pad(); toast(`이제 ${CHARS[p.char].name}(으)로 달립니다!`); },
+    rename() { rename(); },
+    google(_, b) { attempt(async () => { await backend.google(); toast(`${backend.name}님, 환영합니다!`); refresh(); close(); }, b); },
     mode(v) { ui.mode = v; store.set('mode', v); const y = body.scrollTop; render(); body.scrollTop = y; },
     go(v) { open(v); },
     stat(v) { store.set('statView', v); const y = body.scrollTop; render(); body.scrollTop = y; },
@@ -253,16 +271,16 @@ const ACT = {
     paint(v) { ui.look.paint = Number(v); const y = body.scrollTop; render(); body.scrollTop = y; },
     take() {
         const p = backend.profile, L = ui.look, need = (p.cars[L.car] ? 0 : CARS[L.car].price) + (p.paints[L.paint] ? 0 : PAINTS[L.paint].price);
-        if (p.coins < need) return;
-        p.coins -= need; p.cars[L.car] = true; p.paints[L.paint] = true; p.car = L.car; p.paint = L.paint;
+        if (!backend.pay(need)) return;
+        p.cars[L.car] = true; p.paints[L.paint] = true; p.car = L.car; p.paint = L.paint;
         backend.save(); refresh(); render(); SFX.pad();
         toast(need ? `${CARS[L.car].name} 구입 완료!` : `${CARS[L.car].name} 출전 준비!`);
     },
     up(k) {
         const p = backend.profile, u = p.ups[ui.upCar] = p.ups[ui.upCar] || {}, lv = u[k] || 0;
-        if (lv >= 5 || p.coins < upCost(lv)) return;
-        p.coins -= upCost(lv); u[k] = lv + 1;
-        backend.save(); $('p-coin').textContent = $('c-coin').textContent = won(p.coins); render(); SFX.pad();
+        if (lv >= 5 || !backend.pay(upCost(lv))) return;
+        u[k] = lv + 1;
+        backend.save(); $('p-coin').textContent = $('c-coin').textContent = coins(); render(); SFX.pad();
     },
     logout() { attempt(async () => { await backend.logout(); refresh(); close(); toast('로그아웃했습니다.'); }); },
     create(_, b) { attempt(async () => enterRoom(await backend.createRoom(Number($('rm-map').value))), b); },
@@ -310,6 +328,11 @@ function enterRoom(r) {
 function leaveRoom() { if (room) { const r = room; room = null; r.leave(); } }
 
 /* ───────── 레이스 시작·종료 ───────── */
+/* 휴대폰에서는 전체 화면 + 가로 고정 (지원하지 않는 브라우저는 그대로 진행) */
+function goFull() {
+    if (!matchMedia('(pointer: coarse)').matches || document.fullscreenElement || !document.documentElement.requestFullscreen) return;
+    document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape')).catch(() => {});
+}
 function start(opt) {
     lastRace = opt;
     $('panel').classList.add('hide');
@@ -324,7 +347,7 @@ function start(opt) {
             if (opt.mode === 'multi' && !room) throw new Error('방이 닫혔습니다');
             race = new Race({
                 ...opt, room, best: p.records[opt.map], toast, now: () => backend.now(),
-                me: { id: backend.uid, name: p.name, car: p.car, paint: p.paint, ups: p.ups[p.car] || {} },
+                me: { id: backend.uid, name: p.name, car: p.car, char: p.char, paint: p.paint, ups: p.ups[p.car] || {} },
                 onFinish: t => finished(race, t)
             });
             race.resize(innerWidth, innerHeight);
@@ -409,11 +432,12 @@ onKey('KeyM', () => race && mute());
 $('p-close').onclick = close;
 $('panel').onclick = e => { if (e.target === $('panel') && !(room && panel === 'room')) close(); };
 $('pick').onclick = () => { ui.map = Number($('pick').dataset.map); open('play'); body.querySelector('.mapc.on')?.scrollIntoView({ block: 'center' }); };
-$('my-name').onclick = async () => {
-    if (!backend.guest) { open('account'); return; }
+async function rename() {
+    if (backend.guest) { toast('로그인해야 이름을 바꿀 수 있습니다.', true); open('account'); return; }
     const v = await ask('이름 바꾸기', `<label class="field">새 이름 (2~12자)<input type="text" name="name" maxlength="12" value="${esc(backend.name)}"></label>`, '저장');
-    if (v && v.name !== backend.name) attempt(async () => { await backend.rename(v.name); refresh(); toast('이름을 바꿨습니다.'); });
-};
+    if (v && v.name !== backend.name) attempt(async () => { await backend.rename(v.name); refresh(); if (panel) render(); toast('이름을 바꿨습니다.'); });
+}
+$('my-name').onclick = rename;
 $('avatar').onclick = () => $('avatar-file').click();
 $('avatar-file').onchange = async e => {
     const f = e.target.files[0];

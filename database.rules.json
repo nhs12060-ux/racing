@@ -15,7 +15,7 @@
     "names": {
       "$key": {
         ".read": "auth != null",
-        ".write": "auth != null && !data.exists() && newData.val() === auth.uid"
+        ".write": "auth != null && (data.exists() ? (data.val() === auth.uid && !newData.exists()) : newData.val() === auth.uid)"
       }
     },
     "boards": {

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { buildArch, chevronTex, checkerTex, canvasTex, mergeParts, treeParts, P } from './world.js';
 import { buildCar } from './cars.js';
+import { buildCharacter } from './characters.js';
 
 export function createLobby() {
     const scene = new THREE.Scene();
@@ -122,25 +123,40 @@ export function createLobby() {
         inst.frustumCulled = false; scene.add(inst); trees.push(inst);
     });
 
-    let car = null, key = '', drag = 0, view = 'home', t = 0;
+    let car = null, hero = null, heroId = 0, key = '', drag = 0, view = 'home', t = 0, cut = false;   // cut: 카메라가 캐릭터를 뚫고 지나가지 않게 바로 옮긴다
     const cur = { pos: new THREE.Vector3(0, 3.6, -9), look: new THREE.Vector3(0, 2, 0) };
     const goal = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
     const api = {
         scene, camera,
-        setCar(id, color) {
-            if (key === id + '|' + color) return;
-            key = id + '|' + color;
+        setCar(id, color, char = 1) {
+            const k = [id, color, char].join('|');
+            if (key === k) return;
+            key = k;
             if (car) { scene.remove(car); car.traverse(o => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); if (o.material && !o.material.userData.shared) o.material.dispose(); }); }
-            car = buildCar(id, color);
+            car = buildCar(id, color, char);
+            car.visible = view !== 'char';
             scene.add(car);
         },
-        setView(v) { view = v; drag = 0; },
+        /* 캐릭터 고르기 화면에 서 있는 모습 */
+        setHero(id) {
+            if (heroId === id) return;
+            if (hero) scene.remove(hero);
+            heroId = id;
+            hero = buildCharacter(id, 'stand');
+            hero.scale.setScalar(1.9); hero.position.y = 1.2; hero.visible = view === 'char';
+            scene.add(hero);
+        },
+        setView(v) { if ((v === 'char') !== (view === 'char')) cut = true; view = v; drag = 0; if (car) car.visible = v !== 'char'; if (hero) hero.visible = v === 'char'; },
         rotate(dx) { drag += dx * 0.01; },
         update(dt, aspect) {
             t += dt;
             const wide = Math.min(1, aspect / 1.5);
-            if (view === 'garage') {
-                const a = 0.75 + t * 0.25 + drag, R = aspect < 1 ? 11.5 : 9.6;
+            if (view === 'char') {
+                const a = Math.sin(t * 0.5) * 0.35 + drag, R = aspect < 1 ? 14 : 11.5, side = aspect < 1 ? 0 : 2.4;
+                goal.pos.set(Math.sin(a) * R, 2.5, Math.cos(a) * R);
+                goal.look.set(Math.cos(a) * side, aspect < 1 ? -0.4 : 1.7, -Math.sin(a) * side);
+            } else if (view === 'garage') {
+                const a = 0.75 + t * 0.25 + drag, R = aspect < 1 ? 11 : 8.8;
                 goal.pos.set(Math.sin(a) * R, 3.3, Math.cos(a) * R);
                 const side = aspect < 1 ? 0 : 1.9;                                 // 오른쪽 패널 자리를 비워 둔다
                 goal.look.set(Math.cos(a) * side, aspect < 1 ? -0.8 : 0.9, -Math.sin(a) * side);
@@ -150,7 +166,8 @@ export function createLobby() {
                 goal.pos.set(-Math.sin(a) * R + 0.2, 3.5 + Math.sin(t * 0.5) * 0.08, -Math.cos(a) * R);
                 goal.look.set(aspect < 1 ? 0 : -1.5, aspect < 1 ? 0.2 : 2.5, 2);
             }
-            const e = 1 - Math.exp(-dt * 5);
+            const e = cut ? 1 : 1 - Math.exp(-dt * 5);
+            cut = false;
             cur.pos.lerp(goal.pos, e); cur.look.lerp(goal.look, e);
             camera.position.copy(cur.pos); camera.lookAt(cur.look);
             if (camera.aspect !== aspect) { camera.aspect = aspect; camera.updateProjectionMatrix(); }

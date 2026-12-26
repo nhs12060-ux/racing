@@ -183,7 +183,7 @@ function sub(k, inp, gas, dt, W, ev) {
     }
     // 장식 기둥
     for (const p of W.pillars) {
-        const R = p.r + 2, dx = k.x - p.x, dz = k.z - p.z, d = Math.hypot(dx, dz);
+        const R = p.r + 1.7, dx = k.x - p.x, dz = k.z - p.z, d = Math.hypot(dx, dz);
         if (d < R && d > 0.01 && k.y < p.h) { k.x = p.x + dx / d * R; k.z = p.z + dz / d * R; hit(k, -dx / d, -dz / d, ev); }
     }
 
@@ -231,12 +231,14 @@ function hit(k, nx, nz, ev) {
     const vn = vx * nx + vz * nz;
     if (vn <= 0) { setVelocity(k, vx, vz); return; }
     const v = Math.hypot(vx, vz);
-    vx -= nx * vn * 1.25; vz -= nz * vn * 1.25;              // 반발계수 0.25
-    const f = 1 - Math.min(0.5, 0.45 * vn / (v || 1));       // 벽면 마찰
+    vx -= nx * vn * 1.15; vz -= nz * vn * 1.15;              // 반발계수 0.15
+    // 벽면 마찰: 정면에 가까울수록 크게 잃고, 부딪히는 순간 한 번 더 깎인다.
+    // 이미 벽에 붙어 미끄러지는 중(vn 이 작음)이면 약하게만 걸어 핸들로 빠져나올 수 있게 한다
+    const f = (1 - Math.min(0.72, (vn > 3 ? 0.9 : 0.35) * vn / (v || 1))) * (vn > 4 && k.wallCool <= 0 ? 0.9 : 1);
     const fwd = k.s >= 0;
     setVelocity(k, vx * f, vz * f);
     // 차 앞부분이 벽을 따라 돌아간다
-    if (fwd && k.s > 0) k.yaw += wrap(k.dir - k.yaw) * Math.min(0.6, vn / 30);
+    if (fwd && k.s > 0) k.yaw += wrap(k.dir - k.yaw) * Math.min(0.6, Math.max(0, vn - 1.5) / 28);
     if (vn > 9 && k.wallCool <= 0) { k.wallCool = 0.3; k.drifting = false; ev('wall', vn); }
 }
 
@@ -249,7 +251,7 @@ export function respawn(k, ev) {
 /* 카트끼리 충돌: 운동량 교환. 무게가 가벼울수록 많이 밀린다. o = {x,y,z,vx,vz,weight} → 상대가 받을 충격을 돌려준다 */
 export function collide(k, o, ev) {
     if (Math.abs(k.y - o.y) > 2.4) return null;
-    const dx = k.x - o.x, dz = k.z - o.z, d = Math.hypot(dx, dz), R = 3.1;
+    const dx = k.x - o.x, dz = k.z - o.z, d = Math.hypot(dx, dz), R = 2.65;
     if (d >= R) return null;
     const nx = d > 0.01 ? dx / d : 1, nz = d > 0.01 ? dz / d : 0;
     const mine = o.weight / (k.c.weight + o.weight);

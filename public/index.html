@@ -3,9 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<meta name="theme-color" content="#1b0f3d">
+<meta name="theme-color" content="#131b30">
 <title>레이싱</title>
-<meta name="claude:search" content="브라우저에서 바로 하는 3D 카트 레이싱 게임. 드리프트로 게이지를 모아 부스터를 쓰며 16개 트랙을 혼자 또는 AI와 달린다. 자동차 13종, 색상, 업그레이드, 육각형 능력치가 있다. 보라색 메뉴와 파란 하늘의 만화풍 화면. kart racing game, drift, arcade racer.">
+<meta name="claude:search" content="브라우저에서 바로 하는 3D 카트 레이싱 게임. 드리프트로 게이지를 모아 부스터를 쓰며 16개 트랙을 혼자 또는 AI와 달린다. 캐릭터 3명, 탈것 14종, 색상, 업그레이드, 육각형 능력치가 있고 휴대폰 터치로도 조작한다. 흰 버튼과 파란 하늘의 만화풍 화면. kart racing game, drift, arcade racer.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏁</text></svg>">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700;900&display=swap">
@@ -29,7 +29,7 @@
     <button id="avatar" class="avatar" aria-label="프로필 사진 바꾸기"><span id="avatar-img"></span><i class="fa-solid fa-camera"></i></button>
     <input id="avatar-file" type="file" accept="image/*" hidden>
     <div>
-      <button id="my-name" class="name"><span></span><i class="fa-solid fa-pen"></i></button>
+      <button id="my-name" class="name"><span></span><i class="fa-solid fa-pen"></i></button><button id="b-login" class="login" data-open="account">로그인</button>
       <div class="chips">
         <span class="chip" title="트로피"><i class="fa-solid fa-trophy"></i><b id="c-trophy">0</b></span>
         <span class="chip" title="코인 2배 티켓 (매일 3장)"><i class="fa-solid fa-ticket"></i><b id="c-ticket">3/3</b></span>
@@ -40,9 +40,12 @@
 
   <nav class="menu">
     <button class="play" data-open="play"><i class="fa-solid fa-flag-checkered"></i><span>게임 시작</span><i class="fa-solid fa-chevron-right"></i></button>
-    <button class="btn" data-open="garage"><i class="fa-solid fa-car"></i><span>자동차 선택</span><i class="fa-solid fa-chevron-right"></i></button>
-    <button class="btn" data-open="upgrade"><i class="fa-solid fa-screwdriver-wrench"></i><span>카트 업그레이드</span><i class="fa-solid fa-chevron-right"></i></button>
-    <button class="btn" data-open="shop"><i class="fa-solid fa-store"></i><span>상점</span><i class="fa-solid fa-chevron-right"></i></button>
+    <div class="grid">
+      <button class="btn" data-open="chars"><i class="fa-solid fa-user-astronaut"></i><span>캐릭터 선택</span></button>
+      <button class="btn" data-open="garage"><i class="fa-solid fa-car"></i><span>자동차 선택</span></button>
+      <button class="btn" data-open="upgrade"><i class="fa-solid fa-screwdriver-wrench"></i><span>업그레이드</span></button>
+      <button class="btn" data-open="shop"><i class="fa-solid fa-store"></i><span>상점</span></button>
+    </div>
     <div class="row">
       <button class="mini" data-open="settings"><i class="fa-solid fa-gear"></i>설정</button>
       <button class="mini" data-open="room"><i class="fa-solid fa-plus"></i>방 만들기</button>

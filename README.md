@@ -2,8 +2,8 @@
 
 브라우저에서 바로 즐기는 3D 레이싱 게임. 빌드 과정 없이 `public/` 폴더가 그대로 게임입니다.
 
-- 차량 13종 · 맵 16개 · AI 대전 3단계 · 최대 8인 온라인 멀티
-- 미끄럼각과 타이어 마찰을 계산하는 드리프트 물리
+- 캐릭터 3명 · 탈것 14종 · 맵 16개 · AI 대전 3단계 · 최대 8인 온라인 멀티
+- PC 키보드와 휴대폰 터치 조작, 방 초대 QR코드 타이어 마찰을 계산하는 드리프트 물리
 - Firebase 인증 + Realtime Database (연결하지 않으면 이 기기에만 저장하는 오프라인 모드)
 
 ## 내 컴퓨터에서 실행
@@ -17,7 +17,7 @@ powershell -ExecutionPolicy Bypass -File tools/serve.ps1
 ## Firebase 연결
 
 1. [Firebase 콘솔](https://console.firebase.google.com)에서 프로젝트를 만들고 **웹 앱**을 추가합니다.
-2. **Authentication → 로그인 방법**에서 `익명`과 `이메일/비밀번호`를 켭니다.
+2. **Authentication → 로그인 방법**에서 `익명`, `이메일/비밀번호`, `Google`을 켭니다.
 3. **Realtime Database**를 만듭니다. (잠금 모드로 시작)
 4. 웹 앱 설정값을 `public/js/firebase-config.js` 에 붙여넣습니다. Firebase Hosting 주소(`*.web.app`)에서는 비워 둬도 자동 연결됩니다.
 5. 규칙과 게임을 배포합니다. (아래 자동 배포를 쓰면 생략)
@@ -48,7 +48,7 @@ npx firebase-tools deploy --only hosting,database --project 내프로젝트ID
 | --- | --- |
 | `js/physics.js` | 차량 물리 (엔진·마찰·드리프트·충돌·점프) |
 | `js/cars.js` | 차량 능력치, 3D 모델, 색상, 업그레이드 |
-| `js/tracks.js` · `js/maps.js` | 트랙 생성기, 맵 1~10 · 새 맵과 난이도 |
+| `js/characters.js` | 캐릭터 3D 모델과 특성 | · `js/maps.js` | 트랙 생성기, 맵 1~10 · 새 맵과 난이도 |
 | `js/world.js` | 도로·가드레일·배경·날씨, 지면 조회 |
 | `js/race.js` · `js/ai.js` | 레이스 진행과 HUD · AI 레이서 |
 | `js/lobby.js` · `js/main.js` | 메인 화면 3D 배경 · 메뉴와 보상 |
