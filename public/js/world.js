@@ -117,8 +117,13 @@ export function query(roadList, wedgeList, px, pz, refY) {
             if (d2 < sd && h < 3 && h > -3) { sd = d2; si = i; }
             if (d2 < ld && h < 1.5) { ld = d2; li = i; }
         }
-        for (const i of new Set([bi, si, li])) {
-            if (i < 0) continue;
+        // 높이로 고른 후보는 그 층에서 가장 가까운 곳까지 옮긴다. 그대로 쓰면 내리막 위를 날 때 뒤쪽 길 조각의 끝을 벽으로 착각한다
+        const settle = i => {
+            const d = j => (px - F[j].x) ** 2 + (pz - F[j].z) ** 2, at = j => (R.closed ? (j + R.n) % R.n : Math.max(0, Math.min(R.n - 1, j)));
+            for (let k = 0, c = d(i); k < 60; k++) { const a = at(i - 1), b = at(i + 1), da = d(a), db = d(b); if (Math.min(da, db) >= c) break; i = da < db ? a : b; c = Math.min(da, db); }
+            return i;
+        };
+        for (const i of new Set([bi, si < 0 || si === bi ? bi : settle(si), li < 0 || li === bi ? bi : settle(li)])) {
             const s = surfaceAt(R, i, px, pz);
             if (!s) continue;
             const c = { R, i, y: s.y, lat: s.lat, cx: s.cx, cz: s.cz, w: s.w, ex: s.lat - (s.w - 1.55) };
