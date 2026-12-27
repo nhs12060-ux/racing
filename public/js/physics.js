@@ -165,6 +165,8 @@ function sub(k, inp, gas, dt, W, ev) {
         q = W.query(k.x, k.z, k.y);
     }
     // 가드레일: 벽에 수직인 속도만 튕기고, 나머지는 벽을 따라 미끄러진다
+    // 멀리 날아가 떨어졌으면 나간 길로 돌아온다
+    if (!W.tall && q.off && k.air && k.y < 1 && q.excess > 8) { comeBack(k, W, ev); q = W.query(k.x, k.z, k.y); }
     const over = q.off ? k.y - q.ny : k.y - q.y;
     const wall = W.tall ? !k.air || (over > -2.5 && over < 16) : q.off ? !k.air || k.y < 1 : (!k.air || Math.abs(over) < 2.5);
     if (wall && q.excess > 0) {
@@ -188,6 +190,8 @@ function sub(k, inp, gas, dt, W, ev) {
         if (dy < -24 * dt && k.s > 20) {
             k.air = true;
             k.vy = Math.max(0, k.rise) * 1.25;
+            // 좁은 점프대: 부스터로 달려와도 도로 밖까지 날아가지 않게 솟는 속도에 상한을 둔다
+            if ((W.wedges || []).some(o => { const rx = px - o.x, rz = pz - o.z, s = rx * o.dx + rz * o.dz; return s > 0 && s < o.len + 3 && Math.abs(rx * o.nx + rz * o.nz) <= o.wid + 1; })) k.vy = Math.min(k.vy, 28);
             if (k.rise > 3) ev('jump');
         } else {
             k.rise += (dy / dt - k.rise) * Math.min(1, dt * 30);
@@ -203,7 +207,7 @@ function sub(k, inp, gas, dt, W, ev) {
             if (impact > 32) k.s *= 0.94;
         }
     }
-    if (k.y < -6 || (W.tall && q.off && k.air && k.y < q.ny - 7)) respawn(k, ev);
+    if (k.y < -6 || (W.tall && q.off && k.air && k.y < q.ny - 7)) { comeBack(k, W, ev); q = W.query(k.x, k.z, k.y); }
 
     if (!k.air && !q.off && q.excess < -1.5) {
         k.safeT -= dt;
@@ -235,6 +239,21 @@ function hit(k, nx, nz, ev) {
     if (vn > 9 && k.wallCool <= 0) { k.wallCool = 0.3; k.drifting = false; ev('wall', vn); }
 }
 
+/* 도로 밖으로 떨어지면 나간 길의 가장 가까운 가장자리로 바로 올려 준다. 뒤로 보내지 않고, 옆을 지나는 다른 구간에 붙지도 않는다 */
+function comeBack(k, W, ev) {
+    const q = W.query(k.safe.x, k.safe.z, k.safe.y), R = q.R, F = R.frames;
+    let f = F[q.i], bd = Infinity;
+    for (let j = 0; j <= 30; j++) {
+        const g = F[R.closed ? (q.i + j) % R.n : Math.min(R.n - 1, q.i + j)], d = (g.x - k.x) ** 2 + (g.z - k.z) ** 2;
+        if (d < bd) { bd = d; f = g; }
+    }
+    const lim = Math.max(0, f.w - 3.5), o = Math.max(-lim, Math.min(lim, (k.x - f.x) * f.nx + (k.z - f.z) * f.nz)), dir = Math.atan2(f.tx, f.tz);
+    k.x = f.x + f.nx * o; k.z = f.z + f.nz * o; k.y = W.query(k.x, k.z, f.y).y;
+    Object.assign(k, { yaw: dir, dir, s: Math.min(Math.abs(k.s), 40), r: 0, slide: 0, drifting: false, air: false, vy: 0, rise: 0, shoveX: 0, shoveZ: 0 });
+    ev('back');
+}
+
+/* R 키: 정해 둔 자리(k.safe)에서 다시 출발 */
 export function respawn(k, ev) {
     const s = k.safe;
     Object.assign(k, { x: s.x, y: s.y, z: s.z, yaw: s.angle, dir: s.angle, s: 12, r: 0, slide: 0, drifting: false, air: false, vy: 0, rise: 0, boostT: 0, shoveX: 0, shoveZ: 0 });

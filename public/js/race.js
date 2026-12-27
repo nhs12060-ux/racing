@@ -128,7 +128,7 @@ export class Race {
             const bx = k.x, bz = k.z;
             stepKart(k, inp, dt, this.world, (e, v) => this.event(e, v));
             this.hitOthers();
-            if (this.state === 'racing') { this.checkPads(now); this.progress(dt, bx, bz); this.rescue(dt, inp); }
+            if (this.state === 'racing') { this.checkPads(now); this.progress(dt, bx, bz); }
         }
         this.rivals(dt);
         if (this.mode === 'multi') { this.syncRemotes(); this.send(dt); }
@@ -173,7 +173,8 @@ export class Race {
         else if (e === 'charge') { SFX.charge(); this.toast('부스터 충전 완료!'); }
         else if (e === 'jump') SFX.jump();
         else if (e === 'land') { SFX.land(v / 60); this.shake = Math.min(0.6, v / 60); for (let i = 0; i < 10; i++) { const a = Math.random() * 6.28; this.smoke.emit(k.x + Math.cos(a), k.y + 0.3, k.z + Math.sin(a), Math.cos(a) * 0.18, 0.06, Math.sin(a) * 0.18, 30, 2.2, 0.85, 0.82, 0.78, 0.45, 2, 0); } }
-        else if (e === 'respawn') { this.toast('트랙으로 복귀합니다'); this.snapCamera(); this.skid.lift(); }
+        else if (e === 'respawn') { this.snapCamera(); this.skid.lift(); }
+        else if (e === 'back') this.skid.lift();
     }
 
     autopilot() {
@@ -216,21 +217,6 @@ export class Race {
         }
     }
 
-    /* 가속하는데도 벽에 막혀 못 나가거나 역주행이 4초 이어지면 도로 가운데로, 제 방향으로 옮겨 준다 */
-    rescue(dt, inp) {
-        const k = this.kart, F = this.world.frames;
-        this.stuckT = this.next !== this.stuckAt || inp.brake || !inp.gas || k.air || Math.abs(k.s) > 14 ? 0 : (this.stuckT || 0) + dt;
-        this.stuckAt = this.next;
-        // 높은 길에서 떨어져 엉뚱한 층을 달리고 있으면 마지막 위치로
-        const off = k.q && !k.q.off && !k.air ? (Math.round(k.q.R.frames[k.q.i].map) - this.next + F.length * 2) % F.length : 0;
-        this.lostT = off > 34 && off < F.length - 34 ? (this.lostT || 0) + dt : 0;
-        if (this.stuckT < 3.5 && this.wrong < 4 && this.lostT < 2.2) return;
-        const f = F[(this.next - 1 + F.length) % F.length];
-        this.stuckT = this.wrong = this.lostT = 0;
-        k.safe = { x: f.x, y: f.y, z: f.z, angle: Math.atan2(f.tx, f.tz) };
-        respawn(k, (e, v) => this.event(e, v));
-    }
-
     /* R 키: 지금 있는 곳에서 코스 기준으로 조금 뒤로 옮겨, 원래 가야 할 방향을 보고 다시 출발한다 */
     turnBack() {
         if (this.state !== 'racing' || this.paused) return;
@@ -242,7 +228,7 @@ export class Race {
         for (let j = 0; j < 8 && W.query(at().x, at().z, at().y).y - at().y > 0.6; j++) i--;     // 점프대 위는 피한다
         const f = at();
         k.safe = { x: f.x, y: f.y + 0.06, z: f.z, angle: Math.atan2(f.tx, f.tz) };
-        this.stuckT = this.wrong = this.lostT = 0;
+        this.wrong = 0;
         $('wrong').classList.add('hide');
         respawn(k, (e, v) => this.event(e, v));
         this.toast('원래 방향으로 다시 출발!');
@@ -253,12 +239,13 @@ export class Race {
         const k = this.kart, W = this.world, F = W.frames, n = F.length, q = k.q;
         if (q && !q.off) {
             const pr = ((Math.round(q.R.frames[q.i].map) % n) + n) % n;
-            if ((pr - this.next + n) % n < 30) {
+            // 점프로 여러 칸을 건너뛰어 내려앉아도 거기서부터 이어서 센다
+            if ((pr - this.next + n) % n < n * 0.35) {
                 this.next = (pr + 1) % n;
                 if (pr > n * 0.4 && pr < n * 0.8) this.mid = true;
-                if (this.mid && pr >= (W.open ? W.finish : n) - 30) this.ready = true;
-                const g = this.world.gates[this.gate || 0];               // 체크포인트 관문
-                if (g !== undefined && pr >= g && pr < g + 40) { this.gate = (this.gate || 0) + 1; SFX.check(this.gate); }
+                if (this.mid && pr >= (W.open ? W.finish : n) - 60) this.ready = true;
+                const g = W.gates[this.gate || 0];                        // 체크포인트 관문
+                if (g !== undefined && pr >= g && pr < g + n * 0.36) { this.gate = (this.gate || 0) + 1; SFX.check(this.gate); }
             }
             const f = F[pr];
             const back = Math.sin(k.dir) * f.tx + Math.cos(k.dir) * f.tz < -0.35 && k.s > 8;

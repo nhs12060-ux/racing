@@ -92,7 +92,7 @@ export function buildRoads(cfg) {
         const l = Math.hypot(dx, dz) || 1;
         dx /= l; dz /= l;
         const g = query(roads, [], sp.at[0], sp.at[1], 1);
-        wedges.push({ x: sp.at[0], z: sp.at[1], dx, dz, nx: -dz, nz: dx, len: sp.len, wid: sp.wid, h: sp.h, baseY: g.y - 0.06, pad: sp.pad !== false });
+        wedges.push({ x: sp.at[0], z: sp.at[1], dx, dz, nx: -dz, nz: dx, len: sp.len, wid: sp.wid, h: sp.h, baseY: g.y - 0.06 });
     });
     return { roads, wedges, frames: trackFrames, width: trackWidth };
 }
@@ -782,15 +782,9 @@ function buildBoostPads(mapId) {
         const f1 = main.frames[(i + 1) % main.n];
         const o = Math.min(f.w - 6, Math.abs(offs[k % 3])) * Math.sign(offs[k % 3]);
         const run = Math.hypot(f1.x - f.x, f1.z - f.z) || 1;
+        // 좁은 점프대로 들어가는 길목에는 가속 패드를 두지 않는다 (너무 빨라 도로 밖까지 날아간다)
+        if (wedges.some(w => { const s = (f.x - w.x) * w.dx + (f.z - w.z) * w.dz; return s > -110 && s < w.len + 4 && Math.abs((f.x - w.x) * w.nx + (f.z - w.z) * w.nz) < f.w; })) return;
         addPad(geo, f.x + f.nx * o, f.y + o * f.b + 0.2, f.z + f.nz * o, Math.atan2(f.tx, f.tz), Math.atan2(f1.y - f.y, run));
-    });
-    // 좁은 점프대: 진입 전 패널 + 경사면 위 패널 (pad: false 면 패드 없이 달려온 속도로만 난다)
-    const narrow = new THREE.PlaneGeometry(Math.min(7, 2 * wedges.reduce((m, w) => Math.max(m, w.wid), 3.4)), 12);
-    narrow.rotateX(-Math.PI / 2);
-    wedges.filter(wd => wd.pad).forEach(wd => {
-        const heading = Math.atan2(wd.dx, wd.dz);
-        addPad(narrow, wd.x - wd.dx * 20, wd.baseY + 0.2, wd.z - wd.dz * 20, heading, 0);
-        addPad(narrow, wd.x + wd.dx * wd.len * 0.5, wd.baseY + wd.h * 0.5 + 0.2, wd.z + wd.dz * wd.len * 0.5, heading, Math.atan2(wd.h, wd.len));
     });
 }
 

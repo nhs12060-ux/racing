@@ -280,6 +280,14 @@ const LEM_SHIFT = 0.80;
 const lemFn = (t) => lemPt(t + LEM_SHIFT);
 const lemK = (t, h) => { const p = lemPt(t); return [Math.round(p[0]), Math.round(p[1]), h]; };
 
+/* 위쪽 지름길로 뛰어오르는 좁은 점프대. aim(위쪽 길이 시작되는 곳) 앞 48 지점에 완만한(18도) 경사를 둔다.
+   가속 패드 없이 보통 속도로 달려오면 위쪽 길에 닿고, 부스터를 써도 지나치게 높이 뜨지 않는다 */
+const TOWN = 1.12;          // maps.js 가 이 파일의 좌표에 곱하는 배율
+const hop = (from, aim, branch) => {
+    const l = Math.hypot(aim[0] - from[0], aim[1] - from[1]), s = 48 / TOWN / l;
+    return { at: [aim[0] + (from[0] - aim[0]) * s, aim[1] + (from[1] - aim[1]) * s], len: 22, wid: 3.4, h: 7, aim, branch };
+};
+
 export const LAYOUTS = {
     1: {
         W: 18,
@@ -302,7 +310,7 @@ export const LAYOUTS = {
             { kind: 'cut', w: 10, verts: [[300, 200, 0], [262, 200, 24], [262, 106, 24], [300, 106, 0]] },
             { kind: 'upper', lift: 10, hold: 0.7, verts: [[40, 0, 0], [-90, 0, 40], [-300, 200, 60], [-300, 270, 0]] }
         ],
-        smallRamps: [{ at: [88, 0], len: 22, wid: 3.4, h: 7, aim: [40, 0], branch: 2, pad: false }],
+        smallRamps: [hop([88, 0], [40, 0], 2)],
         pads: [[-200, 330], [380, 330], [440, 260], [200, 200], [250, 0], [-200, 0], [-380, 60]],
         pillars: [{ x: 177, z: 330, r: 24, h: 46, kind: 'rock' }]
     },
@@ -321,7 +329,7 @@ export const LAYOUTS = {
             { kind: 'cut', w: 10, verts: [[330, -190, 0], [310, -190, 24], [310, -60, 24], [350, -60, 0]] },
             { kind: 'upper', lift: 10, hold: 0.74, verts: [[200, -300, 0], [320, -300, 30], [395, -170, 60], [395, 50, 60], [440, 120, 50], [440, 190, 0]] }
         ],
-        smallRamps: [{ at: [131, -300], len: 14, wid: 3.4, h: 6, aim: [200, -300], branch: 2 }],
+        smallRamps: [hop([131, -300], [200, -300], 2)],
         pads: [[-130, -300], [330, -300], [440, 20], [440, 150], [20, 220], [-100, 220], [-340, 20], [-380, -200]],
         pillars: [{ x: 190, z: 220, r: 26, h: 52, kind: 'ice' }]
     },
@@ -339,7 +347,7 @@ export const LAYOUTS = {
             { kind: 'split', verts: [[-20, -260, 0], [20, -260, 30], [60, -220, 30], [160, -220, 30], [200, -260, 30], [240, -260, 0]] },
             { kind: 'upper', lift: 11, hold: 0.72, verts: [[216, -170, 0], [120, -170, 45], [-110, 100, 60], [-210, 100, 0]] }
         ],
-        smallRamps: [{ at: [285, -170], len: 14, wid: 3.4, h: 6, aim: [216, -170], branch: 1 }],
+        smallRamps: [hop([285, -170], [216, -170], 1)],
         pads: [[-100, -260], [270, -260], [260, -170], [110, -80], [-40, 10], [-250, 100], [-340, -60]],
         pillars: [{ x: 110, z: -260, r: 20, h: 70, kind: 'tower' }]
     },
@@ -377,8 +385,8 @@ export const LAYOUTS = {
             { kind: 'upper', lift: 10, hold: 0.7, verts: [[140, -250, 0], [-220, -250, 0]] }
         ],
         smallRamps: [
-            { at: [62, 240], len: 14, wid: 3.4, h: 6, aim: [110, 240], branch: 0 },
-            { at: [262, -250], len: 14, wid: 3.4, h: 6, aim: [140, -250], branch: 1 }
+            hop([62, 240], [110, 240], 0),
+            hop([262, -250], [140, -250], 1)
         ],
         pads: [[-150, 240], [380, 240], [440, 0], [250, -250], [-250, -250], [-380, 120]]
     },
@@ -396,8 +404,8 @@ export const LAYOUTS = {
             { kind: 'upper', lift: 10, hold: 0.7, verts: [ringPt(4.2), ringPt(3.7, 120), ringPt(3.3)] }
         ],
         smallRamps: [
-            { at: ringPt(1.78), len: 14, wid: 3.4, h: 6, aim: ringPt(1.5), branch: 1 },
-            { at: ringPt(4.48), len: 14, wid: 3.4, h: 6, aim: ringPt(4.2), branch: 2 }
+            hop(ringPt(1.78), ringPt(1.5), 1),
+            hop(ringPt(4.48), ringPt(4.2), 2)
         ],
         pads: [ringPt(0.0), ringPt(2.7), ringPt(5.6 - 0.9), ringPt(3.1)],
         pillars: [{ x: 0, z: 0, r: 70, h: 160, kind: 'tower' }]
@@ -431,7 +439,7 @@ export const LAYOUTS = {
             { kind: 'cut', w: 10, verts: [[-60, -270, 0], [-80, -270, 30], [-150, -210, 40], [-180, -90, 40], [-170, -40, 0]] },
             { kind: 'upper', lift: 10, hold: 0.7, verts: [[150, -270, 0], [70, -270, 45], [-120, -200, 60], [-260, -20, 60], [-300, 120, 0]] }
         ],
-        smallRamps: [{ at: [218, -270], len: 14, wid: 3.4, h: 6, aim: [150, -270], branch: 1 }],
+        smallRamps: [hop([218, -270], [150, -270], 1)],
         pads: [[-60, 250], [300, 250], [410, 120], [400, -80], [90, -270], [-300, -60], [-100, 20]],
         pillars: []
     },
@@ -450,7 +458,7 @@ export const LAYOUTS = {
             { kind: 'cut', w: 10, verts: [[170, 250, 0], [-170, 250, 0]] },
             { kind: 'upper', lift: 10, hold: 0.74, verts: [[160, -290, 0], [290, -290, 30], [330, -190, 60], [330, -20, 60], [430, -20, 0]] }
         ],
-        smallRamps: [{ at: [91, -290], len: 14, wid: 3.4, h: 6, aim: [160, -290], branch: 1 }],
+        smallRamps: [hop([91, -290], [160, -290], 1)],
         pads: [[-200, -290], [320, -290], [330, -120], [440, 130], [250, 250], [-20, 150], [-300, 250], [-420, 150]],
         pillars: []
     }
