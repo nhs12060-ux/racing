@@ -51,7 +51,8 @@ export const SFX = (function () {
     const SONGS = {
         0: ['lobby', 116, 60], 1: ['festa', 142, 62], 2: ['desert', 144, 57], 3: ['ice', 140, 64], 4: ['neon', 146, 57], 5: ['circuit', 150, 60], 6: ['desert', 148, 59],
         7: ['circuit', 146, 65], 8: ['neon', 140, 62], 9: ['circuit', 156, 62], 10: ['circuit', 152, 58], 11: ['festa', 134, 60], 12: ['festa', 146, 65], 13: ['danger', 152, 57],
-        14: ['festa', 140, 67], 19: ['circuit', 154, 67], 15: ['neon', 136, 64], 16: ['danger', 148, 60], 17: ['neon', 154, 59], 18: ['danger', 156, 62]
+        14: ['festa', 140, 67], 19: ['circuit', 154, 67], 15: ['neon', 136, 64], 16: ['danger', 148, 60], 17: ['neon', 154, 59], 18: ['danger', 156, 62],
+        20: ['festa', 150, 64], 21: ['ice', 148, 60], 22: ['danger', 158, 55], 23: ['festa', 144, 57], 24: ['neon', 150, 64]
     };
     const DRUMS = {                                            // 16칸: k 킥, s 스네어, h 하이햇, o 열린 하이햇, t 탐
         race: ['k.h.s.hkk.h.s.ho', 'k.h.s.hkk.khs.ss'], four: ['k.h.kshok.h.ksho', 'k.h.kshok.h.kshs'], tribal: ['k.tkt.s.k.ttt.sh', 'k.tkt.s.k.t.tsts'],

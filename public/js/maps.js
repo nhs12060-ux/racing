@@ -2,6 +2,7 @@
 import { LAYOUTS, MAPS as BASE, tgBuild } from './tracks.js';
 import { REDESIGN, CIRCUITS, HAZARDS } from './circuits.js';
 import { TEMPLE } from './temple-map.js';
+import { FIVE } from './five-maps.js';
 
 /* 기존 맵: 일반 길을 12% 길게, 지름길은 폭을 좁게 */
 const K = 1.12;
@@ -115,14 +116,14 @@ Object.entries(META).forEach(([id, [desc, level, grip]]) => Object.assign(BASE[i
 BASE[3].weather = 'snow';
 BASE[4].dark = BASE[8].dark = true;
 
-export const MAPS = Object.assign({}, BASE, NEW, CIRCUITS, TEMPLE);
+export const MAPS = Object.assign({}, BASE, NEW, CIRCUITS, TEMPLE, FIVE);
 Object.entries(REDESIGN).forEach(([id, layout]) => { MAPS[id].layout = layout; });
 Object.entries(HAZARDS).forEach(([id, h]) => { MAPS[id].hazards = h; });
 // 바퀴 수: 한 바퀴가 3,300 이 넘는 긴 맵은 2바퀴, 출발과 도착이 다른 코스는 한 번, 나머지는 3바퀴
 export const LONG = [3, 6, 10, 17, 18];
 Object.entries(MAPS).forEach(([id, m]) => { m.laps = m.layout.open ? 1 : LONG.includes(+id) ? 2 : 3; });
 export const lapText = id => (MAPS[id].layout.open ? '한 번 완주' : MAPS[id].laps + '바퀴');
-export const MAP_IDS = [11, 1, 12, 14, 2, 5, 4, 7, 8, 9, 10, 3, 6, 13, 15, 19, 16, 17, 18];   // 쉬운 순서
+export const MAP_IDS = [11, 1, 12, 14, 2, 5, 4, 7, 8, 9, 10, 3, 6, 13, 15, 19, 20, 23, 16, 17, 18, 21, 22, 24];   // 쉬운 순서
 
 /* 지도에 그릴 모양: 본도로와 지름길 */
 const shapes = {};

@@ -56,6 +56,7 @@ export function createWorld(mapId, targetScene) {
         id: mapId, lod, cfg, roads, wedges, frames: trackFrames, width: trackWidth, pads: boostPads, sun,
         open: !roads[0].closed, start: roads[0].start, finish: roads[0].finish,          // 순환 코스는 출발선 = 결승선 = 0번 프레임
         grip: cfg.grip || 1, gravity: 50 * (cfg.gravity || 1),
+        gripOn: (road, i) => (roads[road] && roads[road].slick && roads[road].slick[i]) || cfg.grip || 1,
         pillars: (cfg.layout.pillars || []).concat(structures.colliders), hazards: structures.hazards, gates: structures.gates, tall: !!cfg.layout.path,
         query: (x, z, refY) => query(roads, wedges, x, z, refY),
         spawn(index) {
@@ -86,6 +87,10 @@ export function buildRoads(cfg) {
     trackWidth = built.W;
     trackFrames = roads[0].frames;
     wedges = [];
+    if (cfg.layout.slick) {                                // 미끄러운 얼음 구간: 프레임마다 마찰력을 따로 둔다
+        const K = cfg.layout.scale || 1, main = roads[0]; main.slick = new Float32Array(main.n);
+        cfg.layout.slick.forEach(s => { const a = tgNearest(trackFrames, s.at[0] * K, s.at[1] * K, s.at[2]); main.slick.fill(s.grip, a, Math.min(main.n, a + s.len)); });
+    }
     computeRoadMasks();
     (cfg.layout.smallRamps || []).forEach(sp => {
         let dx = sp.aim[0] - sp.at[0], dz = sp.aim[1] - sp.at[1];
@@ -217,7 +222,7 @@ function buildCornerSigns(R, cfg) {
     [1, -1].forEach(d => {
         const L = lists[d];
         if (!L.length) return;
-        const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(6.4, 3, 0.35), new THREE.MeshStandardMaterial({ map: cfg.temple ? chevronTex(d, '#1c5fe0', '#d9f4ff') : chevronTex(d), roughness: 0.6, emissive: cfg.temple ? 0x0a2a66 : 0x332a00 }), L.length);
+        const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(6.4, 3, 0.35), new THREE.MeshStandardMaterial({ map: cfg.skin ? chevronTex(d, ...cfg.skin.sign) : cfg.temple ? chevronTex(d, '#1c5fe0', '#d9f4ff') : chevronTex(d), roughness: 0.6, emissive: cfg.skin ? cfg.skin.signGlow : cfg.temple ? 0x0a2a66 : 0x332a00 }), L.length);
         const o = new THREE.Object3D();
         L.forEach((s, k) => { o.position.set(s.x, s.y, s.z); o.rotation.y = s.r; o.updateMatrix(); inst.setMatrixAt(k, o.matrix); });
         inst.frustumCulled = false;
@@ -231,7 +236,8 @@ const WEATHER = {
     snow: { n: 700, color: 0xffffff, size: 0.42, vy: -9, vx: 4, op: 0.9 },
     petal: { n: 420, color: 0xffb7d5, size: 0.6, vy: -5, vx: 7, op: 0.95 },
     mote: { n: 260, color: 0xc4f1ff, size: 0.42, vy: 3, vx: 3, op: 0.9 },
-    ember: { n: 380, color: 0xff8a3c, size: 0.42, vy: 7, vx: 5, op: 0.95 }
+    ember: { n: 380, color: 0xff8a3c, size: 0.42, vy: 7, vx: 5, op: 0.95 },
+    firefly: { n: 170, color: 0xf6ffb0, size: 0.4, vy: 0.6, vx: 1.4, op: 0.85 }
 };
 function dotTex() {
     const c = document.createElement('canvas');
@@ -502,7 +508,7 @@ function buildDeck(R, cfg) {
     for (let i = 0; i <= (R.closed ? n : n - 1); i++) { if (high(i % n)) cur.push(i % n); else if (cur.length) { runs.push(cur); cur = []; } }
     if (cur.length) runs.push(cur);
     const mat = R.deckMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: cfg.neon ? 0.4 : 0.05, side: THREE.DoubleSide, envMap: worldEnv, envMapIntensity: 0.3 });
-    const c1 = cfg.temple ? 0xf1eee9 : cfg.neon ? 0x2a3272 : cfg.dark ? 0x3b4263 : 0x9aa0ab, c2 = cfg.temple ? 0xb9bed8 : cfg.neon ? 0x171b45 : cfg.dark ? 0x23283f : 0x6a707c;
+    const c1 = cfg.skin ? cfg.skin.deck : cfg.temple ? 0xf1eee9 : cfg.neon ? 0x2a3272 : cfg.dark ? 0x3b4263 : 0x9aa0ab, c2 = cfg.skin ? cfg.skin.under : cfg.temple ? 0xb9bed8 : cfg.neon ? 0x171b45 : cfg.dark ? 0x23283f : 0x6a707c;
     // 갈림길처럼 다른 길과 이어지는 쪽은 테두리가 그 길 위로 튀어나오지 않게 도로 밑으로 접어 넣는다 (앞뒤 한 칸까지)
     const wrapI = i => (R.closed ? (i + n) % n : Math.max(0, Math.min(n - 1, i))), tuck = [0, 1].map(s => R.frames.map((_, i) => R.railMask[s][i] || R.railMask[s][wrapI(i - 1)] || R.railMask[s][wrapI(i + 1)]));
     const lip = (f, i, s) => { const w = f.w; return tuck[s > 0 ? 1 : 0][i] ? [[s * (w - 0.4), -0.5], [s * (w - 0.4), -0.7], [s * (w - 0.4), -0.9]] : [[s * w, 0.05], [s * (w + 0.9), 0.05], [s * (w + 0.9), -0.9]]; };
@@ -522,7 +528,7 @@ function capFrames(f, dir) {
 }
 function buildCaps(R, cfg, mats) {
     [[R.frames[0], -1], [R.frames[R.n - 1], 1]].forEach(([f, dir]) => {
-        const run = capFrames(f, dir), white = () => 0xffffff, col = new THREE.Color(cfg.road).offsetHSL(0, 0, 0.05), stone = new THREE.Color(0xf1eee9);
+        const run = capFrames(f, dir), white = () => 0xffffff, col = new THREE.Color(cfg.road).offsetHSL(0, 0, 0.05), stone = new THREE.Color(cfg.skin ? cfg.skin.deck : 0xf1eee9);
         const top = new THREE.Mesh(sweep(run, g => [[0, 0.08], [g.w, 0.08]], () => col), mats.road[0]);
         top.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(top.geometry.attributes.position.count * 2), 2));
         top.receiveShadow = true;
@@ -555,14 +561,15 @@ function buildRoadMeshes(R, cfg, mats, joints) {
     // 구간마다 다른 노면: 좁은 다리는 판자/강판, 넓은 광장은 밝은 타일. 지름길·갈림길은 본선과 같은 색
     const kinds = {
         temple: [asphalt, C(cfg.road, 0.065)],
-        main: [asphalt, C(cfg.road, cfg.neon ? 0.045 : 0.065)], bridge: neon ? [C(0x2b3a86), C(0x22306e)] : cfg.dark ? [C(0x4a5270), C(0x424a66)] : [C(0xa9805a), C(0x97704c)],
+        main: [asphalt, C(cfg.road, cfg.neon ? 0.045 : 0.065)], slick: [C(0xa9def8), C(0x97d0f2)], bridge: cfg.skin && cfg.skin.bridge ? [C(cfg.skin.bridge), C(cfg.skin.bridge, 0.035)] : neon ? [C(0x2b3a86), C(0x22306e)] : cfg.dark ? [C(0x4a5270), C(0x424a66)] : [C(0xa9805a), C(0x97704c)],
         plaza: [C(cfg.road, 0.13), C(cfg.road, 0.07)]
     };
-    const kind = i => (cfg.temple ? 'temple' : R.id ? 'main' : F[i].w < 12.6 ? 'bridge' : F[i].w > 20.5 ? 'plaza' : 'main');
+    const kind = i => (R.slick && R.slick[i] ? 'slick' : cfg.temple ? 'temple' : R.id ? 'main' : F[i].w < 12.6 ? 'bridge' : F[i].w > 20.5 ? 'plaza' : 'main');
     const road = buildRibbon(R, f => -f.w, w, 0.08 + base, i => { const k = kind(i); return kinds[k][k === 'plaza' ? (i >> 1) % 2 : i % 2]; }, mats.road[R.id === 0 ? 0 : 1]);
     road.receiveShadow = true;
     scene.add(road);
 
+    if (R.slick) scene.add(buildRibbon(R, f => 1.4 - f.w, f => f.w - 1.4, 0.1, i => (R.slick[i] ? C(0xdff5ff) : null), ribbonMat(2, 0.05, { envMap: worldEnv, envMapIntensity: 1.2, metalness: 0.5, transparent: true, opacity: 0.55 })));      // 얼음 노면의 반사
     const white = C(0xffffff), nA = neon && C(neon[0]), nB = neon && C(neon[1]);
     [1, -1].forEach(s => {
         const line = neon ? (s > 0 ? nA : nB) : white;
@@ -570,7 +577,7 @@ function buildRoadMeshes(R, cfg, mats, joints) {
         if (neon) scene.add(buildRibbon(R, f => s * (f.w - 4.4), f => s * (f.w - 0.2), 0.13 + base, i => (mask(i, s) ? null : line), mats.halo));
     });
     if (!cut) {
-        const dash = C(0xe5e7eb), lane = C(neon || cfg.temple ? 0x8fb4ff : 0xf5d565);
+        const dash = C(0xe5e7eb), lane = C(cfg.skin ? cfg.skin.lane : neon || cfg.temple ? 0x8fb4ff : 0xf5d565);
         scene.add(buildRibbon(R, () => -0.22, () => 0.22, 0.11 + base, i => ((i % 6) < 3 ? dash : null), mats.paint));
         // 넓은 구간엔 차선을 더 긋는다
         [1, -1].forEach(s => scene.add(buildRibbon(R, f => s * f.w * 0.5 - 0.14, f => s * f.w * 0.5 + 0.14, 0.11 + base, i => (F[i].w > 16.5 && (i % 4) < 2 && !mask(i, s) ? lane : null), mats.paint)));
@@ -590,7 +597,7 @@ function buildRoadMeshes(R, cfg, mats, joints) {
         for (let q = 0; q < n; q++) { const i = (start + q) % n; if (on(i)) cur.push(F[i]); else if (cur.length) { runs.push(cur); cur = []; } }
         if (cur.length) runs.push(cur);
         if (joints) { runs.length = 0; if (s > 0) runs.push(...joints); }
-        const cw = C(cfg.temple ? 0xf6f3ee : neon ? 0x2c3576 : cfg.dark ? 0x7d86a8 : 0xd8dce4), cs = C(cfg.curb[0]);
+        const cw = C(cfg.skin ? cfg.skin.wall : cfg.temple ? 0xf6f3ee : neon ? 0x2c3576 : cfg.dark ? 0x7d86a8 : 0xd8dce4), cs = C(cfg.curb[0]);
         if (R.id === 0 && !R.closed && s > 0) runs.push(capFrames(F[0], -1), capFrames(F[n - 1], 1));      // 끝이 있는 코스의 양 끝 광장
         runs.forEach(run => {
             if (run.length < 2) return;
@@ -619,7 +626,7 @@ function buildSupports(cfg) {
         }
     });
     if (!cols.length) return;
-    const mat = new THREE.MeshStandardMaterial({ color: cfg.neon ? 0x343d85 : cfg.dark ? 0x4b5478 : 0xa7acb6, roughness: 0.82 });
+    const mat = new THREE.MeshStandardMaterial({ color: cfg.skin ? cfg.skin.under : cfg.neon ? 0x343d85 : cfg.dark ? 0x4b5478 : 0xa7acb6, roughness: 0.82 });
     scatter(scene, new THREE.CylinderGeometry(1.15, 1.5, 1, 14), mat, cols);
     scatter(scene, new THREE.BoxGeometry(1, 1, 1), mat, beams);
 }
@@ -664,10 +671,12 @@ function buildTrackWorld(mapId) {
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -0.05;
     ground.receiveShadow = true;
-    if (!cfg.temple) scene.add(ground);                   // 하늘 위 맵에는 땅이 없다 (구름 바다는 temple.js)
+    const sky = cfg.temple || cfg.floating;
+    if (roads[0].closed === false) ground.scale.setScalar(1.35);
+    if (!sky) scene.add(ground);                          // 하늘 위 맵에는 땅이 없다 (구름 바다는 temple.js)
 
     lod = [];
-    groundAt = cfg.layout.terrain ? buildTerrain(scene, cfg, roads) : () => (cfg.temple ? -20 : 0);
+    groundAt = cfg.layout.terrain ? buildTerrain(scene, cfg, roads) : () => (sky ? -20 : 0);
     const tex = roadTexture(cfg), neon = cfg.neon, wet = cfg.wet ? 0.28 : neon ? 0.42 : 0.86;
     const glossy = cfg.wet || neon ? { map: tex, envMap: worldEnv, envMapIntensity: 0.55, metalness: 0.15 } : { map: tex };
     const mats = {
@@ -681,13 +690,13 @@ function buildTrackWorld(mapId) {
     const joints = railJoints(mats.ends);
     if (joints.length) buildRoadMeshes(main, cfg, mats, joints);
     scatter(scene, new THREE.CylinderGeometry(0.11, 0.13, 0.8, 8), new THREE.MeshStandardMaterial({ color: 0x8d97a8, roughness: 0.4, metalness: 0.6, envMap: worldEnv }), mats.posts.map(p => ({ m: new THREE.Matrix4().makeTranslation(p[0], p[1], p[2]) })), 240, lod);
-    if (!cfg.temple) buildSupports(cfg);
+    if (!sky) buildSupports(cfg);
     // 도로 전체 점프대 표시 (노랑/검정 줄무늬, 끝은 빨강)
     if (main.ramps.length) {
         const ry = new THREE.Color(0xfacc15), rk = new THREE.Color(0x1f2937), rr = new THREE.Color(0xef4444);
         const marks = {};
         main.ramps.forEach(r => {
-            for (let k = 0; k < r.len; k++) marks[(r.a + k) % main.n] = cfg.temple ? new THREE.Color(k >= r.len - 1 ? 0xffffff : k % 2 ? 0x1d5fe6 : 0x8fe4ff) : (k >= r.len - 1) ? rr : (k % 2 ? rk : ry);
+            for (let k = 0; k < r.len; k++) marks[(r.a + k) % main.n] = cfg.skin ? new THREE.Color(cfg.skin.ramp[k >= r.len - 1 ? 2 : k % 2]) : cfg.temple ? new THREE.Color(k >= r.len - 1 ? 0xffffff : k % 2 ? 0x1d5fe6 : 0x8fe4ff) : (k >= r.len - 1) ? rr : (k % 2 ? rk : ry);
         });
         scene.add(buildRibbon(main, f => 1.6 - f.w, f => f.w - 1.6, 0.17, i => marks[i] || null, ribbonMat(5, 0.5)));
     }
@@ -716,15 +725,19 @@ function buildTrackWorld(mapId) {
         scene.add(m, arch);
     };
     const f0 = main.frames[main.start];
-    if (cfg.temple) {
-        line(f0, templeArch(w, worldEnv, { text: 'START', colors: ['#1458e0', '#2fb4ff'], wings: true, big: true }));
+    if (cfg.skin) {
+        const skin = cfg.skin, fe = main.frames[main.finish];
+        line(f0, templeArch(f0.w, worldEnv, { text: 'START', colors: skin.start, spires: true, skin }));
+        line(fe, templeArch(fe.w, worldEnv, { text: 'FINISH', colors: skin.finish, spires: true, big: true, skin }));
+    } else if (cfg.temple) {
+        line(f0, templeArch(w, worldEnv, { text: 'START', colors: ['#1458e0', '#2fb4ff'], wings: !cfg.floating, spires: !!cfg.floating, big: true }));
         line(main.frames[main.finish], templeArch(main.frames[main.finish].w, worldEnv, { text: 'FINISH', colors: ['#6a1fd0', '#c04cff'], spires: true, big: true }));
     } else line(f0, buildArch(w));
     buildCornerSigns(main, cfg);
     wedges.forEach(wd => scene.add(buildWedgeMesh(wd)));
     buildBoostPads(mapId);
     buildPillars(cfg);
-    if (!cfg.temple) buildTrees(cfg);
+    if (!sky) buildTrees(cfg);
     buildScenery(mapId);
     structures = buildStructures({ scene, cfg, id: mapId, roads, pads: boostPads, wedges, ground: groundAt, env: worldEnv, lod, clear: (x, z, r) => !inSea(x, z) && distToTrackSq(x, z, r) > r * r });
 }
@@ -769,7 +782,7 @@ function buildBoostPads(mapId) {
     const cfg = MAPS[mapId];
     boostPads = [];
     boostPadMat = new THREE.MeshBasicMaterial({
-        map: makePadTexture(cfg.temple), transparent: true, side: THREE.DoubleSide, depthWrite: false,
+        map: makePadTexture(cfg.temple || (cfg.skin && cfg.skin.pad)), transparent: true, side: THREE.DoubleSide, depthWrite: false,
         polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6
     });
     const geo = new THREE.PlaneGeometry(7, 12);
@@ -1073,10 +1086,10 @@ function buildTrees(cfg) {
     };
     const placed = variants.map(() => []);
     const minD = 9;
-    const nearTarget = 130, farTarget = 120;
+    const wide = cfg.skin ? 2 : 1, nearTarget = 130 * wide, farTarget = 120 * wide;
     let nearCount = 0, farCount = 0;
 
-    for (let attempt = 0; attempt < 1600 && (nearCount < nearTarget || farCount < farTarget); attempt++) {
+    for (let attempt = 0; attempt < 1600 * wide && (nearCount < nearTarget || farCount < farTarget); attempt++) {
         let px, pz, isNear = false;
         if (nearCount < nearTarget && (attempt % 3 !== 0 || farCount >= farTarget)) {
             const f = trackFrames[Math.floor(Math.random() * trackFrames.length)];
@@ -1087,11 +1100,11 @@ function buildTrees(cfg) {
             isNear = true;
         } else {
             const ang = Math.random() * Math.PI * 2;
-            const rad = 70 + Math.random() * 430;
+            const rad = 70 + Math.random() * 430 * (wide > 1 ? 1.7 : 1);
             px = Math.cos(ang) * rad * 1.3;
             pz = Math.sin(ang) * rad * 1.1;
         }
-        if (inSea(px, pz) || distToTrackSq(px, pz) < minD * minD) continue;
+        if (inSea(px, pz) || distToTrackSq(px, pz) < minD * minD || (cfg.water && groundAt(px, pz) < cfg.water + 0.5)) continue;
         placed[pickVariant()].push({ x: px, z: pz, s: 0.8 + Math.random() * 0.9, r: Math.random() * Math.PI * 2 });
         if (isNear) nearCount++; else farCount++;
     }
@@ -1209,7 +1222,9 @@ function buildScenery(mapId) {
     // 산자락은 능선보다 110 + 26 안쪽까지 내려오므로, 가장 먼 도로보다 확실히 바깥에 두른다
     let far = 0;
     roads.forEach(R => R.frames.forEach(f => { far = Math.max(far, Math.hypot(f.x, f.z) + f.w); }));
-    const ring = Math.max(700, far + 180), sky = cfg.temple;
+    const ring = Math.max(700, far + 180), sky = cfg.temple || cfg.floating;
+    if (cfg.stars && cfg.skin) stars(rnd, 900);
+    if (cfg.cave) return;                                     // 동굴에는 산맥도 구름도 없다 (벽과 천장은 stage-ice.js)
     if (!sky) scene.add(buildMountainRing(ring + 230, 340, 7 + mapId * 13, cfg.mount, horizon, 0.5, 40), buildMountainRing(ring, 190, 91 + mapId * 17, cfg.mount, horizon, 0.18, 26));
 
     // 구름
@@ -1226,7 +1241,7 @@ function buildScenery(mapId) {
         scene.add(sp);
     }
 
-    if (sky) return;                                          // 하늘 맵의 장식은 temple.js 가 따로 만든다
+    if (sky || cfg.skin) return;                              // 하늘 맵과 신규 코스의 장식은 temple.js · stage-*.js 가 따로 만든다
 
     // 트랙 옆 풍선 기둥
     const n = trackFrames.length;
@@ -1295,9 +1310,10 @@ function buildScenery(mapId) {
     scene.add(flowers);
 
     // 네온 맵: 별
-    if (cfg.stars || mapId === 4) {
+    if (cfg.stars || mapId === 4) stars(rnd, 420);
+    function stars(rnd, count) {
         const starPos = [];
-        for (let i = 0; i < 420; i++) {
+        for (let i = 0; i < count; i++) {
             const a = Math.random() * Math.PI * 2;
             const e = rnd(0.12, 1.3);
             const r = 1500;

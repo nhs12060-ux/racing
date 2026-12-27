@@ -73,8 +73,15 @@ function refresh() {
     lobby.setCar(p.car, paintColor(p.car, p.paint), p.char);
     $('b-login').textContent = backend.guest ? '로그인' : backend.admin ? '관리자' : '내 계정';
 }
+const shots = {};                                              // 신규 코스는 실제 게임 화면을 썸네일로 쓴다 (img/maps)
 function mapThumb(cv, id) {
     const m = MAPS[id], g = cv.getContext('2d', { willReadFrequently: true }), w = cv.width, h = cv.height;
+    if (m.shot) {
+        const pic = shots[id] || (shots[id] = Object.assign(new Image(), { src: `img/maps/${id}.jpg` }));
+        const paint = () => { g.drawImage(pic, 0, 0, w, h); const c = document.createElement('canvas'); c.width = Math.round(w * 0.36); c.height = Math.round(h * 0.46); const q = c.getContext('2d'); q.shadowColor = 'rgba(0,10,40,.9)'; q.shadowBlur = 5; drawTrack(q, trackShape(id), c.width, c.height, 8, '#fff', 3.4); g.drawImage(c, w - c.width - 4, h - c.height - 2); };
+        if (pic.complete && pic.naturalWidth) return paint();
+        pic.addEventListener('load', paint, { once: true });
+    }
     const gr = g.createLinearGradient(0, 0, 0, h);
     gr.addColorStop(0, css(m.skyTop)); gr.addColorStop(0.3, css(m.sky)); gr.addColorStop(0.42, css(m.horizon)); gr.addColorStop(0.43, css(m.ground)); gr.addColorStop(1, css(m.groundDot));
     g.fillStyle = gr; g.fillRect(0, 0, w, h);

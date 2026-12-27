@@ -54,7 +54,7 @@ export function startBoost(k, sec) {
 }
 
 function sub(k, inp, gas, dt, W, ev) {
-    const c = k.c, mu = W.grip, s0 = k.s, dir0 = k.dir;
+    const c = k.c, mu = W.gripOn && k.q && !k.q.off ? W.gripOn(k.q.R.id, k.q.i) : W.grip, s0 = k.s, dir0 = k.dir;
     k.boostT = Math.max(0, k.boostT - dt);
     k.wallCool = Math.max(0, k.wallCool - dt);
     const boosting = k.boostT > 0;
@@ -241,12 +241,15 @@ function hit(k, nx, nz, ev) {
 
 /* 도로 밖으로 떨어지면 나간 길의 가장 가까운 가장자리로 바로 올려 준다. 뒤로 보내지 않고, 옆을 지나는 다른 구간에 붙지도 않는다 */
 function comeBack(k, W, ev) {
-    const q = W.query(k.safe.x, k.safe.z, k.safe.y), R = q.R, F = R.frames;
-    let f = F[q.i], bd = Infinity;
-    for (let j = 0; j <= 30; j++) {
-        const g = F[R.closed ? (q.i + j) % R.n : Math.min(R.n - 1, q.i + j)], d = (g.x - k.x) ** 2 + (g.z - k.z) ** 2;
-        if (d < bd) { bd = d; f = g; }
-    }
+    const q = W.query(k.safe.x, k.safe.z, k.safe.y);
+    const nearest = (R, from) => {
+        let best = 0, bd = Infinity;
+        for (let j = 0; j <= 30; j++) { const i = R.closed ? (from + j) % R.n : Math.min(R.n - 1, from + j), g = R.frames[i], d = (g.x - k.x) ** 2 + (g.z - k.z) ** 2; if (d < bd) { bd = d; best = i; } }
+        return best;
+    };
+    let i = nearest(q.R, q.i), f = q.R.frames[i];
+    // 갈림길 끝에서 떨어졌으면 그 끝에 다시 세우지 않고(또 떨어진다) 이어지는 본도로로 올린다
+    if (q.R.id && i > q.R.n - 10) f = W.roads[0].frames[nearest(W.roads[0], q.R.b % W.roads[0].n)];
     const lim = Math.max(0, f.w - 3.5), o = Math.max(-lim, Math.min(lim, (k.x - f.x) * f.nx + (k.z - f.z) * f.nz)), dir = Math.atan2(f.tx, f.tz);
     k.x = f.x + f.nx * o; k.z = f.z + f.nz * o; k.y = W.query(k.x, k.z, f.y).y;
     Object.assign(k, { yaw: dir, dir, s: Math.min(Math.abs(k.s), 40), r: 0, slide: 0, drifting: false, air: false, vy: 0, rise: 0, shoveX: 0, shoveZ: 0 });

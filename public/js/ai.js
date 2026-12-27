@@ -128,7 +128,7 @@ export class AiField {
             const k = this.k(a), half = Math.max(0.6, Math.min(F[at].w, F[a.road ? Math.min(n - 1, at + 5) : this.idx(at + 5)].w) - 4.5);
             let kMax = 0;
             for (let j = 0; j <= 10; j += 2) kMax = Math.max(kMax, Math.abs(this.k(a, j)));
-            let goal = a.top * L.mul * Math.max(L.minF, 1 - L.corner * kMax * 32 / Math.pow(w.grip, 0.4));
+            let goal = a.top * L.mul * Math.max(L.minF, 1 - L.corner * kMax * 32 / Math.pow(w.gripOn ? w.gripOn(a.road, at) : w.grip, 0.4));
             if (a.done) goal = this.open ? Math.max(0, Math.min(40, (a.stop - a.s) * 0.9)) : 18;   // 끝이 있는 코스는 들어온 순서대로 줄지어 선다
             else {
                 a.tMis -= dt; a.tBoost -= dt; a.mis -= dt; a.boost -= dt;

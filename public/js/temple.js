@@ -5,9 +5,9 @@ import { P, mergeParts, treeParts, canvasTex } from './world.js';
 import { scatter, sweep, board } from './structures.js';
 
 const PI = Math.PI, STONE = 0xf6f3ee, SHADE = 0xd3d6e6, GOLD = 0xe2b14c, ROOF = 0x2f6df0;
-const stoneMat = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, emissive: 0x39425f, emissiveIntensity: 0.55 });
-const goldMat = env => new THREE.MeshStandardMaterial({ color: GOLD, roughness: 0.3, metalness: 0.4, emissive: 0x7a4c06, emissiveIntensity: 0.6, envMap: env });
-const crystalMat = env => new THREE.MeshStandardMaterial({ color: 0x59c8ff, emissive: 0x1787e6, emissiveIntensity: 0.75, roughness: 0.12, metalness: 0.15, flatShading: true, envMap: env });
+const stoneMat = (tint = 0x39425f) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, emissive: tint, emissiveIntensity: 0.55 });
+const goldMat = (env, color = GOLD, tint = 0x7a4c06) => new THREE.MeshStandardMaterial({ color, roughness: 0.3, metalness: 0.4, emissive: tint, emissiveIntensity: 0.6, envMap: env });
+const crystalMat = (env, color = 0x59c8ff, glow = 0x1787e6) => new THREE.MeshStandardMaterial({ color, emissive: glow, emissiveIntensity: 0.75, roughness: 0.12, metalness: 0.15, flatShading: true, envMap: env });
 const C = hex => new THREE.Color(hex);
 
 /* 가운데가 뚫린 반타원 고리 */
@@ -23,6 +23,8 @@ const crystalParts = (x, y, z, s) => [P(new THREE.OctahedronGeometry(1, 0), x, y
 
 /* 길 위의 돌 관문. opt: {text, sub, colors, wings, spires, big} — 출발·도착·중간 관문이 함께 쓴다. 길 방향이 z축 */
 export function templeArch(w, env, opt = {}) {
+    const sk = opt.skin, STONE = sk ? sk.stone : 0xf6f3ee, SHADE = sk ? sk.shade : 0xd3d6e6, GOLD = sk ? sk.gold : 0xe2b14c, dim = c => new THREE.Color(c).multiplyScalar(0.3);
+    const goldM = () => (sk ? goldMat(env, sk.gold, dim(sk.gold)) : goldMat(env));
     const g = new THREE.Group(), stone = [], gold = [], cry = [], px = w + 3.4, big = opt.big ? 1 : 0, top = 10 + 9.6;
     [-1, 1].forEach(s => {
         stone.push(P(new THREE.BoxGeometry(5.6, 2.6, 5.6), s * px, 0.4, 0, { color: SHADE }), P(new THREE.BoxGeometry(3.9, 9.4, 3.9), s * px, 5.6, 0, { grad: [0, 10, SHADE, STONE] }), P(new THREE.BoxGeometry(5, 1.2, 5), s * px, 10.6, 0, { color: STONE }));
@@ -30,7 +32,7 @@ export function templeArch(w, env, opt = {}) {
         cry.push(...crystalParts(s * px, 5.8, 2.1, 1.9), ...crystalParts(s * px, 5.8, -2.1, 1.9));
         if (opt.spires) {
             const tx = s * (px + 5.6);
-            stone.push(P(new THREE.CylinderGeometry(2.3, 2.7, 20, 10), tx, 9, 0, { grad: [0, 19, SHADE, STONE] }), P(new THREE.ConeGeometry(3.1, 8.5, 10), tx, 23.4, 0, { grad: [19, 28, 0x1f4fd0, 0x6fb0ff] }));
+            stone.push(P(new THREE.CylinderGeometry(2.3, 2.7, 20, 10), tx, 9, 0, { grad: [0, 19, SHADE, STONE] }), P(new THREE.ConeGeometry(3.1, 8.5, 10), tx, 23.4, 0, { grad: sk ? [19, 28, sk.glow, sk.crystal] : [19, 28, 0x1f4fd0, 0x6fb0ff] }));
             gold.push(P(new THREE.CylinderGeometry(3, 3, 0.7, 10), tx, 19, 0, { color: GOLD }), P(new THREE.CylinderGeometry(2.6, 2.6, 0.5, 10), tx, 11.5, 0, { color: GOLD }), P(new THREE.SphereGeometry(0.5, 8, 6), tx, 28, 0, { color: GOLD }));
         }
         if (opt.wings) for (let k = 0; k < 7; k++) {                       // 날개: 깃털이 부채꼴로 겹친다
@@ -42,11 +44,11 @@ export function templeArch(w, env, opt = {}) {
     gold.push(P(ring(w + 1.2, 6.7, 0.8, 0.8, 3.9), 0, 10.8, 0, { color: GOLD }), P(ring(w + 4.6, 9.5, 0.7, 0.7, 3.9), 0, 10.8, 0, { color: GOLD }), P(new THREE.CylinderGeometry(2.4, 1.3, 1.6, 8), 0, top + 1.6, 0, { color: GOLD }));
     [-1, 1].forEach(s => gold.push(P(new THREE.ConeGeometry(0.6, 5.4, 6), s * 2.1, top + 4.2, 0, { color: GOLD, rz: -s * 0.35 })));
     cry.push(...crystalParts(0, top + 5.4 + big * 1.6, 0, 4.2 + big * 2.2));
-    const body = new THREE.Mesh(mergeParts(stone), stoneMat());
+    const body = new THREE.Mesh(mergeParts(stone), sk ? stoneMat(dim(sk.shade)) : stoneMat());
     body.castShadow = true;
-    g.add(body, new THREE.Mesh(mergeParts(gold), goldMat(env)), new THREE.Mesh(mergeParts(cry), crystalMat(env)));
+    g.add(body, new THREE.Mesh(mergeParts(gold), goldM()), new THREE.Mesh(mergeParts(cry), sk ? crystalMat(env, sk.crystal, sk.glow) : crystalMat(env)));
     if (opt.text) {
-        const map = board(opt.text, opt.colors, '#ffffff', null, 512, 128), face = new THREE.MeshBasicMaterial({ map }), side = goldMat(env);
+        const map = board(opt.text, opt.colors, '#ffffff', null, 512, 128), face = new THREE.MeshBasicMaterial({ map }), side = goldM();
         const sign = new THREE.Mesh(new THREE.BoxGeometry(17, 4.25, 1), [side, side, side, side, face, face]);
         sign.position.y = 13.4; g.add(sign);
         const flag = new THREE.MeshStandardMaterial({ map: flagTex(opt.colors[0]), side: THREE.DoubleSide, roughness: 0.8 });      // 양옆에 늘어뜨린 깃발
@@ -63,8 +65,9 @@ function flagTex(color) {
 }
 
 /* 공중 섬: 풀밭 윗면, 아래로 갈수록 뾰족해지는 바위. 반지름 1, 윗면 높이 0 */
-function islandGeo(rnd) {
+export function islandGeo(rnd, tint) {
     const rows = [[0, 0, 0x7cc858], [0.62, 0.01, 0x6fbe50], [1, -0.02, 0x5bab47], [1.02, -0.1, 0x4b9440], [0.92, -0.15, 0xa9afcf], [0.9, -0.42, 0x959cc2], [0.66, -0.7, 0x7f87b0], [0.46, -1.12, 0x6c749f], [0.18, -1.5, 0x5a628e], [0, -1.78, 0x505884]], N = 20;
+    if (tint) rows.forEach((r, j) => { r[2] = tint[Math.min(tint.length - 1, Math.floor(j / 3))]; });
     const wob = Array.from({ length: N }, () => 0.86 + rnd() * 0.2), V = rows.map(([r, y], j) => Array.from({ length: N }, (_, i) => { const a = i / N * PI * 2, k = r * wob[i] * (j > 4 ? 0.8 + rnd() * 0.36 : 1); return [Math.cos(a) * k, y - (j > 4 && r ? rnd() * 0.16 : 0), Math.sin(a) * k]; }));
     const pos = [], col = [];
     for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < N; i++) {
@@ -75,7 +78,7 @@ function islandGeo(rnd) {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
     return g;
 }
-function waterTex() {
+export function waterTex() {
     const c = document.createElement('canvas'); c.width = 128; c.height = 256;
     const g = c.getContext('2d', { willReadFrequently: true });
     g.fillStyle = '#7fd0ff'; g.fillRect(0, 0, 128, 256);
@@ -85,7 +88,7 @@ function waterTex() {
 }
 
 /* ctx: {scene, cfg, frames, clear, env, lod, rnd, moving, at} */
-export function buildTemple({ scene, cfg, F, main, clear, env, lod, rnd, moving }) {
+export function buildTemple({ scene, cfg, F, main, roads, clear, env, lod, rnd, moving }) {
     const T = cfg.temple, n = F.length, d = new THREE.Object3D(), M = (x, y, z, sx, sy = sx, sz = sx, ry = 0) => { d.position.set(x, y, z); d.rotation.set(0, ry, 0); d.scale.set(sx, sy, sz); d.updateMatrix(); return d.matrix.clone(); };
     const stone = stoneMat(), gold = goldMat(env), crystal = crystalMat(env), head = f => Math.atan2(f.tx, f.tz);
     const islands = [[], [], []], falls = [], trees = [], bushes = [], shrines = [], spires = [], posts = [], piers = [], puffs = [];
@@ -93,10 +96,12 @@ export function buildTemple({ scene, cfg, F, main, clear, env, lod, rnd, moving 
     /* 난간 기둥과 수정, 다리 밑의 받침돌 */
     const tunnel = new Uint8Array(n);
     main.tunnelRuns.forEach(([s, l]) => tunnel.fill(1, s, s + l + 1));
+    const below = f => F.some((g, j) => j % 2 === 0 && g.by < f.by - 5 && g.by > f.by - 30 && Math.hypot(g.x - f.x, g.z - f.z) < g.w + f.w);      // 바로 아래로 다른 길이 지나는가
     F.forEach((f, i) => {
-        if (i % 6 === 3 && !tunnel[i]) [-1, 1].forEach(q => { const o = q * (f.w + 2); posts.push({ m: M(f.x + f.nx * o, f.by + o * f.b, f.z + f.nz * o, 1, 1, 1, head(f)) }); });
-        if (i % 14 === 7) piers.push({ m: M(f.x, f.by - 2.4, f.z, f.w / 16, 1, 1, head(f)) });
+        if (i % 6 === 3 && !tunnel[i]) [-1, 1].forEach(q => { if (main.railMask[q > 0 ? 1 : 0][i]) return; const o = q * (f.w + 2); posts.push({ m: M(f.x + f.nx * o, f.by + o * f.b, f.z + f.nz * o, 1, 1, 1, head(f)) }); });
+        if (i % 14 === 7 && !below(f)) piers.push({ m: M(f.x, f.by - 2.4, f.z, f.w / 16, 1, 1, head(f)) });
     });
+    roads.slice(1).forEach(R => R.frames.forEach((f, i) => { if (i % 6 === 3) [-1, 1].forEach(q => { const o = q * (f.w + 2); if (!R.railMask[q > 0 ? 1 : 0][i] && clear(f.x + f.nx * o, f.z + f.nz * o, 1.1)) posts.push({ m: M(f.x + f.nx * o, f.y + o * f.b, f.z + f.nz * o, 0.8, 0.8, 0.8, head(f)) }); }); }));
     scatter(scene, mergeParts([P(new THREE.BoxGeometry(1.7, 4.4, 1.7), 0, 0.5, 0, { grad: [-1.5, 2.6, SHADE, STONE] }), P(new THREE.BoxGeometry(2.1, 0.4, 2.1), 0, 2.8, 0, { color: GOLD }), P(new THREE.BoxGeometry(2, 0.35, 2), 0, -0.4, 0, { color: GOLD })]), stone, posts, 520, lod);
     scatter(scene, mergeParts(crystalParts(0, 4.3, 0, 1.6)), crystal, posts, 520, lod);
     scatter(scene, mergeParts([P(new THREE.BoxGeometry(24, 2.2, 5), 0, -0.8, 0, { color: STONE }), P(new THREE.BoxGeometry(24.4, 0.4, 5.4), 0, -2, 0, { color: GOLD }), P(new THREE.CylinderGeometry(6, 2.2, 9, 4), 0, -6.6, 0, { ry: PI / 4, grad: [-11, -2, 0xa8aed0, STONE] }), P(new THREE.ConeGeometry(2.4, 5, 4), 0, -13.4, 0, { rx: PI, ry: PI / 4, color: GOLD })]), stone, piers, 700, lod);
@@ -104,7 +109,7 @@ export function buildTemple({ scene, cfg, F, main, clear, env, lod, rnd, moving 
     /* 섬 하나 놓기: 나무·폭포·작은 탑까지 */
     const CLOUD = 6;
     const fall = (x, z, r, top, a, w) => { falls.push({ m: M(x + Math.cos(a) * r * 0.93, top + 0.4, z + Math.sin(a) * r * 0.93, w, top - CLOUD, 1, Math.atan2(Math.cos(a), Math.sin(a))) }); puffs.push([x + Math.cos(a) * r, CLOUD, z + Math.sin(a) * r, w * 0.9, 0.5]); };
-    const plant = (x, z, y, s) => { if (clear(x, z, 5)) (rnd() < 0.6 ? trees : bushes).push({ m: M(x, y - 0.2, z, s, s, s, rnd() * 6), c: C(0xffffff).multiplyScalar(0.85 + rnd() * 0.2) }); };
+    const plant = (x, z, y, s) => { if (clear(x, z, T.blossom ? 7.5 : 5)) (rnd() < 0.6 ? trees : bushes).push({ m: M(x, y - 0.2, z, s, s, s, rnd() * 6), c: C(0xffffff).multiplyScalar(0.85 + rnd() * 0.2) }); };
     const island = (x, z, r, top, deco = 1) => {
         islands[Math.floor(rnd() * 3)].push({ m: M(x, top, z, r, r * (0.75 + rnd() * 0.35), r, rnd() * 6.28) });
         if (deco) for (let k = 0, m = Math.min(12, 2 + r / 5); k < m; k++) { const a = rnd() * 6.28, q = r * (0.25 + rnd() * 0.5); plant(x + Math.cos(a) * q, z + Math.sin(a) * q, top, 0.7 + rnd() * 0.7); }
@@ -115,6 +120,7 @@ export function buildTemple({ scene, cfg, F, main, clear, env, lod, rnd, moving 
         for (let q = 0; q < 6; q++) fall(x, z, r, top, q * PI / 3 + k, r * (q % 2 ? 0.34 : 0.56));
         spires.push({ m: M(x, top - 0.5, z, r / 48) });
     });
+    if (T.core) { const [x, z, r, y] = T.core; if (clear(x, z, r + 6)) { island(x, z, r, y); spires.push({ m: M(x, y - 0.5, z, r / 19) }); for (let q = 0; q < 6; q++) fall(x, z, r, y, q * PI / 3, 16); } }          // 고리 도로 한가운데의 중앙 성전
     // 도로를 받치는 섬: 근처 도로 전부보다 낮게, 다른 층 도로와는 겹치지 않게
     for (let i = 10, k = 0; i < n - 6; i += 19, k++) {
         const f = F[i], r = 27 + rnd() * 13; let top = 1e9, bad = false;
@@ -172,7 +178,7 @@ export function buildTemple({ scene, cfg, F, main, clear, env, lod, rnd, moving 
     const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true });
     islands.forEach(L => L.length && scatter(scene, islandGeo(rnd), rockMat, L, 1500, lod, 420));
     const leaf = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 });
-    scatter(scene, mergeParts(treeParts('round', 0x2c8440, 0x9bdc6b)), leaf, trees, 620, lod);
+    scatter(scene, mergeParts(T.blossom ? treeParts('round', 0xe07fb8, 0xffe3f2) : treeParts('round', 0x2c8440, 0x9bdc6b)), leaf, trees, 620, lod);
     scatter(scene, mergeParts(treeParts('bush', 0x2f8f46, 0xa6e06a)), leaf, bushes, 380, lod);
     scatter(scene, mergeParts([P(new THREE.CylinderGeometry(4.4, 4.8, 1, 8), 0, 0.5, 0, { color: SHADE }), P(new THREE.BoxGeometry(2.4, 6, 2.4), 0, 3.8, 0, { color: STONE }), P(new THREE.BoxGeometry(3.1, 0.7, 3.1), 0, 7, 0, { color: GOLD })]), stone, shrines, 800, lod);
     scatter(scene, mergeParts(crystalParts(0, 10.2, 0, 2.9)), crystal, shrines, 800, lod);
