@@ -9,8 +9,9 @@ import { CHARS, CHAR_IDS, setCharEnv } from './characters.js';
 import { setWorldEnv } from './world.js';
 import { createLobby } from './lobby.js';
 import { Race, fmt, drawTrack } from './race.js';
-import { LEVELS } from './ai.js';
-import { isMobile, bindTouch, onKey, clearInput } from './input.js';
+import { LEVELS, makeCast } from './ai.js';
+import { REWARD, RACERS } from './item-data.js';
+import { isMobile, bindTouch, onKey, clearInput, setItemKeys } from './input.js';
 import { SFX } from './audio.js';
 
 const $ = id => document.getElementById(id);
@@ -20,7 +21,7 @@ const won = n => Number(n).toLocaleString('ko-KR');
 
 let baseRatio = 1, ratio = 1, slow = 0, frames = 0;
 let renderer, lobby, race = null, room = null, panel = '', lastRace = null, seenRace = 0;
-const ui = { map: store.get('map', 11), mode: store.get('mode', 'ai:beginner'), upCar: 0, rank: 11 };
+const ui = { map: store.get('map', 11), mode: store.get('mode', 'ai:beginner'), item: store.get('item', false), upCar: 0, rank: 11 };
 if (!MAPS[ui.map]) ui.map = 11;
 
 /* ───────── 알림·대화상자 ───────── */
@@ -115,14 +116,17 @@ function close() {
 }
 const render = () => VIEWS[panel] && VIEWS[panel]();
 const thumbs = () => body.querySelectorAll('canvas[data-map]').forEach(c => mapThumb(c, c.dataset.map));
-const mapCard = (id, on) => `<button class="mapc ${on ? 'on' : ''}" data-act="map:${id}"><canvas width="320" height="180" data-map="${id}"></canvas><div><b>${MAPS[id].name}</b><p>${MAPS[id].desc}</p>${trackShape(id).forks.length ? `<u><i></i>지름길 ${trackShape(id).forks.length}곳</u>` : ''}<small>${lapText(id)}</small><span><i class="stars">${'★'.repeat(MAPS[id].level)}${'☆'.repeat(5 - MAPS[id].level)}</i><em>${fmt(backend.profile.records[id])}</em></span></div></button>`;
+const best = id => backend.profile[ui.item ? 'itemRecords' : 'records'][id];
+const rules = (on, act) => `<div class="rule">${[[0, 'fa-gauge-high', '스피드전', '드리프트와 부스터로 겨루는 정통 레이스'], [1, 'fa-gift', '클래식 아이템전', `${RACERS}명이 아이템으로 공격·방어·역전`]].map(([v, i, n, d]) => `<button data-act="${act}:${v}" class="${!!v === !!on ? 'on' : ''}"><i class="fa-solid ${i}"></i><span>${n}<small>${d}</small></span></button>`).join('')}</div>`;
+const mapCard = (id, on) => `<button class="mapc ${on ? 'on' : ''}" data-act="map:${id}"><canvas width="320" height="180" data-map="${id}"></canvas><div><b>${MAPS[id].name}</b><p>${MAPS[id].desc}</p>${trackShape(id).forks.length ? `<u><i></i>지름길 ${trackShape(id).forks.length}곳</u>` : ''}<small>${lapText(id)}</small><span><i class="stars">${'★'.repeat(MAPS[id].level)}${'☆'.repeat(5 - MAPS[id].level)}</i><em>${fmt(best(id))}</em></span></div></button>`;
 
 const VIEWS = {
     play() {
-        const modes = [['solo', '타임어택', '혼자 최고 기록 도전'], ...Object.entries(LEVELS).map(([k, l]) => ['ai:' + k, 'AI 대전 · ' + l.label, `AI 5명 · 코인 ×${l.coin}`])];
-        body.innerHTML = `<div class="seg">${modes.map(([k, n, d]) => `<button data-act="mode:${k}" class="${ui.mode === k ? 'on' : ''}">${n}<small>${d}</small></button>`).join('')}<button data-act="go:room">멀티 레이스<small>친구와 최대 8명</small></button></div>
+        if (ui.item && ui.mode === 'solo') ui.mode = 'ai:beginner';          // 아이템전은 상대가 있어야 한다
+        const modes = [...(ui.item ? [] : [['solo', '타임어택', '혼자 최고 기록 도전']]), ...Object.entries(LEVELS).map(([k, l]) => ['ai:' + k, 'AI 대전 · ' + l.label, `AI ${ui.item ? RACERS - 1 : 5}명 · 코인 ×${l.coin}`])];
+        body.innerHTML = `${rules(ui.item, 'rule')}<div class="seg">${modes.map(([k, n, d]) => `<button data-act="mode:${k}" class="${ui.mode === k ? 'on' : ''}">${n}<small>${d}</small></button>`).join('')}<button data-act="go:room">멀티 레이스<small>친구와 최대 8명</small></button></div>
             <h3>트랙 고르기</h3><div class="maps">${MAP_IDS.map(id => mapCard(id, id === ui.map)).join('')}</div>
-            <div class="foot go"><span><small>고른 트랙</small><b>${MAPS[ui.map].name}</b></span><button class="act main" data-act="race"><i class="fa-solid fa-flag-checkered"></i> 게임 시작</button></div>`;
+            <div class="foot go"><span><small>${ui.item ? '아이템전' : '스피드전'} · 고른 트랙</small><b>${MAPS[ui.map].name}</b></span><button class="act main" data-act="race"><i class="fa-solid fa-flag-checkered"></i> 게임 시작</button></div>`;
         thumbs();
     },
     chars() {
@@ -151,7 +155,7 @@ const VIEWS = {
             <button class="act wide" data-act="go:account"><i class="fa-solid fa-user"></i> ${backend.guest ? '로그인 / 회원가입' : '계정 관리'}</button></div>
             <div><h3>조작법</h3><div class="keys">
             <span><kbd>←</kbd> <kbd>→</kbd></span><span>핸들</span><span><kbd>↑</kbd></span><span>가속</span><span><kbd>↓</kbd></span><span>브레이크 · 후진</span>
-            <span><kbd>Shift</kbd> + <kbd>←</kbd><kbd>→</kbd></span><span>드리프트 (게이지가 차면 부스터 충전, 최대 2개 · 그냥 코너를 돌아도 조금씩 충전)</span><span><kbd>Space</kbd></span><span>부스터</span>
+            <span><kbd>Shift</kbd> + <kbd>←</kbd><kbd>→</kbd></span><span>드리프트 (게이지가 차면 부스터 충전, 최대 2개 · 그냥 코너를 돌아도 조금씩 충전)</span><span><kbd>Space</kbd></span><span>부스터 (아이템전에서는 <kbd>Z</kbd>)</span><span><kbd>Space</kbd> · <kbd>Ctrl</kbd></span><span>아이템전: 첫째 칸 · 둘째 칸 아이템 쓰기 (휴대폰은 아이템 칸을 누르기)</span>
             <span><kbd>C</kbd></span><span>뒤 보기</span><span><kbd>R</kbd></span><span>조금 뒤에서 원래 방향으로 다시 출발</span><span><kbd>Esc</kbd></span><span>일시정지 (달리는 동안 숨긴 마우스 커서도 다시 나옵니다)</span><span><kbd>M</kbd></span><span>소리 켜기 · 끄기</span></div>
             <p class="note" style="margin-top:1rem"><b>휴대폰</b> · 가속은 자동입니다. 화면 왼쪽 화살표로 핸들, 오른쪽 버튼으로 드리프트·부스터·브레이크를 씁니다. 출발 신호 직전에 부스터 버튼을 누르면 스타트 부스터! 가로로 돌리면 더 넓게 보입니다.</p><p class="note" style="margin-top:.6rem"><b>요령</b> · 드리프트로 게이지를 채우면 부스터가 충전되고 <kbd>Space</kbd>로 씁니다. 노란 점선 지름길과 바닥의 부스터 패드를 노리세요. 출발 신호 직전에 <kbd>↑</kbd>를 누르면 스타트 부스터! 빠를수록 핸들이 덜 꺾이니 급커브 전에는 살짝 감속하세요. Shift 대신 <kbd>K</kbd>도 됩니다.</p></div></div>`;
     },
@@ -198,7 +202,8 @@ const VIEWS = {
             if (backend.mode !== 'local') loadQr(link);
         }
         room.link = link;
-        $('rm-info').innerHTML = host ? `<label class="field">트랙<select data-change="roommap">${MAP_IDS.map(i => `<option value="${i}" ${i === m.map ? 'selected' : ''}>${MAPS[i].name}</option>`).join('')}</select></label>` : `<p style="margin-bottom:1rem">트랙 <b>${MAPS[m.map] ? MAPS[m.map].name : ''}</b></p>`;
+        const ai = LEVELS[m.level] ? m.level : 'mid';
+        $('rm-info').innerHTML = host ? `${rules(m.item, 'roomrule')}${m.item ? `<label class="field">빈자리를 채울 AI<select data-change="roomlevel">${Object.entries(LEVELS).map(([k, l]) => `<option value="${k}" ${k === ai ? 'selected' : ''}>${l.label}</option>`).join('')}</select></label>` : ''}<label class="field">트랙<select data-change="roommap">${MAP_IDS.map(i => `<option value="${i}" ${i === m.map ? 'selected' : ''}>${MAPS[i].name}</option>`).join('')}</select></label>` : `<p style="margin-bottom:1rem"><b>${m.item ? `클래식 아이템전 (빈자리는 AI ${LEVELS[ai].label})` : '스피드전'}</b><br>트랙 <b>${MAPS[m.map] ? MAPS[m.map].name : ''}</b></p>`;
         $('rm-cnt').textContent = `참가자 ${room.order.length}/${backend.ROOM_MAX}`;
         $('rm-list').innerHTML = room.order.map(id => `<li class="${id === backend.uid ? 'me' : ''}"><i>${id === m.host ? '👑' : '🏎️'}</i><span>${esc(room.players[id].name)}</span><small>${(CARS[room.players[id].car] || CARS[1]).name}</small></li>`).join('');
         $('rm-go').classList.toggle('hide', !host);
@@ -261,7 +266,9 @@ function carPanel(shop) {
 
 const ACT = {
     map(v) { ui.map = Number(v); store.set('map', ui.map); const y = body.scrollTop; render(); body.scrollTop = y; },
-    race() { goFull(); start({ mode: ui.mode.split(':')[0], level: ui.mode.split(':')[1], map: ui.map }); },
+    race() { goFull(); start({ mode: ui.mode.split(':')[0], level: ui.mode.split(':')[1], map: ui.map, item: ui.item }); },
+    rule(v) { ui.item = v === '1'; store.set('item', ui.item); render(); body.scrollTop = 0; },
+    roomrule(v) { attempt(() => room.setRule({ item: Number(v), level: room.meta.level || 'mid' })); },
     char(v) { ui.char = Number(v); render(); },
     pickchar() { const p = backend.profile; p.char = ui.char; backend.save(); refresh(); render(); SFX.pad(); toast(`이제 ${CHARS[p.char].name}(으)로 달립니다!`); },
     rename() { rename(); },
@@ -291,7 +298,7 @@ const ACT = {
     create(_, b) { attempt(async () => enterRoom(await backend.createRoom(Number($('rm-map').value))), b); },
     join(_, b) { attempt(async () => enterRoom(await backend.joinRoom($('rm-code').value)), b); },
     leave() { leaveRoom(); render(); },
-    start(_, b) { attempt(() => room.start(), b); },
+    start(_, b) { attempt(() => room.start(room.meta.item ? { bots: makeCast(Math.max(0, RACERS - room.order.length)) } : {}), b); },
     async copy() { try { await navigator.clipboard.writeText(room.link); toast('초대 링크를 복사했습니다.'); } catch { await ask('초대 링크', `<p class="note" style="user-select:text;-webkit-user-select:text;word-break:break-all">${esc(room.link)}</p>`, '닫기', ''); } }
 };
 document.addEventListener('click', e => {
@@ -304,6 +311,7 @@ body.addEventListener('change', e => {
     if (c === 'rank') { ui.rank = Number(t.value); render(); }
     if (c === 'upcar') { ui.upCar = Number(t.value); render(); }
     if (c === 'roommap') attempt(() => room.setMap(Number(t.value)));
+    if (c === 'roomlevel') attempt(() => room.setRule({ level: t.value }));
 });
 body.addEventListener('input', e => {
     const k = e.target.dataset.set;
@@ -324,7 +332,7 @@ function enterRoom(r) {
         if (m && m.status === 'race' && m.race !== seenRace && m.startsAt > backend.now() - 5000 && room.players[backend.uid]) {
             seenRace = m.race;
             endRace();
-            start({ mode: 'multi', map: m.map });
+            start({ mode: 'multi', map: m.map, item: !!m.item, level: LEVELS[m.level] ? m.level : 'mid', bots: m.item ? Object.values(m.bots || {}) : null });
         } else if (panel === 'room' && !race && m) render();
     };
     open('room');
@@ -368,10 +376,11 @@ function start(opt) {
         try {
             if (opt.mode === 'multi' && !room) throw new Error('방이 닫혔습니다');
             race = new Race({
-                ...opt, room, best: p.records[opt.map], toast, now: () => backend.now(),
+                ...opt, room, renderer, best: (opt.item ? p.itemRecords : p.records)[opt.map], toast, now: () => backend.now(),
                 me: { id: backend.uid, name: p.name, car: p.car, char: p.char, paint: p.paint, ups: p.ups[p.car] || {} },
                 onFinish: t => finished(race, t)
             });
+            setItemKeys(!!opt.item);
             race.resize(innerWidth, innerHeight);
             renderer.compile(race.scene, race.camera);
             $('hud').classList.remove('hide');
@@ -389,6 +398,7 @@ function start(opt) {
 }
 function endRace() {
     if (race) { race.dispose(); race = null; }
+    setItemKeys(false);
     freeCursor();
     clearInterval(resultT);
     $('hud').classList.add('hide');
@@ -407,14 +417,16 @@ function goHome() {
 
 let resultT = 0;
 async function finished(r, time) {
-    const p = backend.profile, map = r.map, prev = p.records[map];
+    const p = backend.profile, map = r.map, prev = (r.item ? p.itemRecords : p.records)[map];
     const st = r.standings(), place = st.findIndex(s => s.me) + 1, total = st.length, record = !prev || time < prev;
     let coin = r.mode === 'solo' ? 40 + (record ? 60 : 0) : r.mode === 'ai' ? Math.round([0, 100, 70, 50, 35, 25, 20][place] * LEVELS[r.level].coin) : total > 1 ? 40 + (total - place) * 15 : 20;
-    const trophy = r.mode === 'solo' ? 0 : Math.max(0, r.mode === 'ai' ? [0, 5, 3, 2, 1, 0, 0][place] : total > 1 ? (total - place) * 3 + (place === 1 ? 3 : 0) : 0);
+    let trophy = r.mode === 'solo' ? 0 : Math.max(0, r.mode === 'ai' ? [0, 5, 3, 2, 1, 0, 0][place] : total > 1 ? (total - place) * 3 + (place === 1 ? 3 : 0) : 0);
+    if (r.item) { coin = Math.round(REWARD.coin[place - 1] * LEVELS[r.level].coin); trophy = REWARD.trophy[place - 1]; if (record) p.itemRecords[map] = time; }
     p.coins += coin; p.trophies += trophy;
-    const saving = backend.submitRecord(map, time, p.car).then(() => (backend.mode === 'firebase' ? '온라인에 저장됨' : '이 기기에 저장됨'), e => e.userMessage || '저장하지 못했습니다');
+    // 아이템전 기록은 따로 간직하고, 스피드전 온라인 랭킹에는 올리지 않는다
+    const saving = (r.item ? backend.save(true) : backend.submitRecord(map, time, p.car)).then(() => (backend.mode === 'firebase' ? '온라인에 저장됨' : '이 기기에 저장됨'), e => e.userMessage || '저장하지 못했습니다');
     backend.save();
-    $('r-body').innerHTML = `<p class="res-place">${MAPS[map].name}</p><p class="res-title">${r.mode === 'solo' ? (record ? '신기록!' : '완주!') : place === 1 ? '우승!' : place + '위 완주'}</p>
+    $('r-body').innerHTML = `<p class="res-place">${MAPS[map].name}${r.item ? ' · 클래식 아이템전' : ''}</p><p class="res-title">${r.mode === 'solo' ? (record ? '신기록!' : '완주!') : place === 1 ? '우승!' : place + '위 완주'}</p>
         <p class="res-time">${fmt(time)}</p><p class="res-place">${record ? '내 최고 기록을 갈아치웠습니다' : '내 최고 기록 ' + fmt(prev)}${r.laps > 1 ? ' · 베스트 랩 ' + fmt(r.bestLap) : ''}</p>
         <div class="res-coin"><span class="chip"><i class="fa-solid fa-coins"></i>+${coin}</span>${trophy ? `<span class="chip"><i class="fa-solid fa-trophy"></i>+${trophy}</span>` : ''}</div>
         ${r.mode === 'solo' ? '' : '<ol class="rows" id="r-list"></ol>'}<p class="note" id="r-save" style="text-align:center;margin-top:.7rem">저장 중…</p>
@@ -446,6 +458,7 @@ document.addEventListener('click', e => { if (e.target.id === 'd-retry') { $('di
 $('b-pause').onclick = pause;
 onKey('Escape', () => { if (!$('dialog').classList.contains('hide')) { if (!race) ask.cancel(); return; } if (race) pause(); else if (panel) close(); });
 onKey('KeyR', () => race && race.turnBack());
+[['Space', 0], ['ControlLeft', 1], ['ControlRight', 1]].forEach(([k, slot]) => onKey(k, () => race && race.items && race.items.use(slot)));
 $('wrong').onclick = () => race && race.turnBack();
 let vol = null;
 function mute() { if (settings.bgm || settings.sfx) { vol = [settings.bgm, settings.sfx]; settings.bgm = settings.sfx = 0; } else [settings.bgm, settings.sfx] = vol || [70, 80]; saveSettings(); SFX.init(); SFX.apply(); muteIcon(); }

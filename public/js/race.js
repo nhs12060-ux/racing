@@ -7,6 +7,8 @@ import { createKart, stepKart, slipOf, wrap, collide, separate, startBoost, resp
 import { AiField } from './ai.js';
 import { readInput, clearInput, isMobile } from './input.js';
 import { SFX } from './audio.js';
+import { ItemMode } from './item-race.js';
+import { RACERS } from './item-data.js';
 
 const LAUNCH = 0.7;          // 출발 전 이 시간(초) 안에 가속을 누르면 스타트 부스터
 const $ = id => document.getElementById(id);
@@ -43,7 +45,7 @@ class SkidMarks {
 }
 
 export class Race {
-    /* opt: {mode:'solo'|'ai'|'multi', map, level, room, me:{id,name,car,char,paint,ups}, best, onFinish, toast} */
+    /* opt: {mode:'solo'|'ai'|'multi', item: 아이템전인가, bots: 온라인 AI 명단, renderer, map, level, room, me:{id,name,car,char,paint,ups}, best, onFinish, toast} */
     constructor(opt) {
         Object.assign(this, opt);
         this.cfg = MAPS[opt.map];
@@ -68,7 +70,12 @@ export class Race {
 
         this.ai = null;
         if (this.mode === 'ai') {
-            this.ai = new AiField(this.world, this.level, 5, [0, 1, 2, 3, 5]);
+            this.ai = this.item ? new AiField(this.world, this.level, RACERS - 1, [0, 1, 2, 3, 5, 6, 7]) : new AiField(this.world, this.level, 5, [0, 1, 2, 3, 5]);
+        } else if (this.item) {                                        // 온라인 아이템전: 사람 뒤의 빈자리를 AI 가 채운다
+            const cast = this.bots || [];
+            this.ai = new AiField(this.world, this.level, cast.length, cast.map((_, i) => RACERS - cast.length + i), cast);
+        }
+        if (this.ai) {
             this.ai.list.forEach(a => { a.mesh = this.addRival(a.car, CARS[a.car].color, a.name, a.char); });
         }
         this.remotes = new Map();
@@ -79,6 +86,7 @@ export class Race {
         this.finishTime = null; this.wrong = 0; this.lapStart = 0; this.bestLap = null;
         this.camYaw = this.kart.yaw; this.shake = 0; this.fxT = 0; this.syncT = 0; this.hudT = 0;
         if (this.mode === 'multi') { this.raceNo = this.room.meta.race; this.startsAt = this.room.meta.startsAt; this.syncRemotes(true); }
+        this.items = this.item ? new ItemMode(this) : null;
         this.snapCamera();
         this.buildMinimap();
         clearInput();
@@ -124,15 +132,18 @@ export class Race {
         if (this.state !== 'countdown') {
             this.elapsed = this.mode === 'multi' ? Math.max(0, (this.now() - this.startsAt) / 1000) : this.elapsed + dt;
             if (this.state === 'finished') inp = this.autopilot();
-            if (this.ai) this.ai.update(dt, this.elapsed, this.playerS(), k);
+            if (this.items) { this.items.before(dt); this.items.drive(dt); }
+            else if (this.ai) this.ai.update(dt, this.elapsed, this.playerS(), k);
             const bx = k.x, bz = k.z;
             stepKart(k, inp, dt, this.world, (e, v) => this.event(e, v));
             this.hitOthers();
             if (this.state === 'racing') { this.checkPads(now); this.progress(dt, bx, bz); }
+            if (this.items) this.items.after(dt);
         }
         this.rivals(dt);
         if (this.mode === 'multi') { this.syncRemotes(); this.send(dt); }
         this.pose(dt, inp);
+        if (this.items) this.items.draw(dt, this.camera);
         this.effects(dt);
         this.moveCamera(dt, inp);
         this.world.update(now, dt, this.camera, k);
@@ -188,16 +199,19 @@ export class Race {
     hitOthers() {
         const k = this.kart, ev = (e, v) => this.event(e, v);
         const body = (x, y, z, yaw, dir, v, weight, rel) => ({ x, y, z, yaw, vx: Math.sin(dir) * v, vz: Math.cos(dir) * v, weight, rel });
+        const mine = this.items ? this.items.engine.authority : true;        // 온라인에서 심판이 아니면 AI 도 내가 밀 수 없다
         if (this.ai) this.ai.list.forEach(a => {
+            if (this.items && this.items.passes(a.id)) { a.rel = null; return; }
             const at = rel => { const p = a.pose; return body(p.x, a.y, p.z, p.yaw, p.dir, a.v, a.weight, rel); };
-            const h = collide(k, at(a.rel), ev);
-            if (h) { this.ai.shove(a, h); separate(k, at()); }
+            const h = collide(k, at(a.rel), ev, mine ? undefined : 1);
+            if (h && mine) { this.ai.shove(a, h); separate(k, at()); }
             a.rel = Math.abs(k.y - a.y) > 2.4 ? null : { x: k.x - a.pose.x, z: k.z - a.pose.z };
         });
         // 온라인 상대는 여기서 밀 수 없으므로 겹친 만큼 내가 모두 비켜난다 (상대 화면에서는 상대가 비켜난다)
-        this.remotes.forEach(r => {
+        this.remotes.forEach((r, id) => {
             const p = r.p;
             if (!p || r.left || r.gone) return;
+            if (this.items && this.items.passes(id)) { r.rel = null; return; }
             collide(k, body(p.x, p.y, p.z, p.w, p.d, p.s, (CARS[r.car] || CARS[1]).weight, r.rel), ev, 1);
             r.rel = Math.abs(k.y - p.y) > 2.4 ? null : { x: k.x - p.x, z: k.z - p.z };
         });
@@ -288,9 +302,9 @@ export class Race {
 
     /* 순위표 (가장 앞선 순) */
     standings() {
-        const list = [{ name: this.me.name, me: true, time: this.finishTime, prog: this.prog() }];
-        if (this.ai) this.ai.list.forEach(a => list.push({ name: a.name, time: a.done ? a.time : null, prog: Math.max(0, a.s / this.ai.len) }));
-        this.remotes.forEach(r => list.push({ name: r.name, time: r.done ? r.time : null, prog: r.p ? r.p.g : 0, left: r.left }));
+        const list = [{ id: this.me.id, name: this.me.name, me: true, time: this.finishTime, prog: this.prog() }];
+        if (this.ai) this.ai.list.forEach(a => list.push({ id: a.id, name: a.name, time: a.done ? a.time : null, prog: Math.max(0, a.s / this.ai.len) }));
+        this.remotes.forEach((r, id) => list.push({ id, name: r.name, time: r.done ? r.time : null, prog: r.p ? r.p.g : 0, left: r.left }));
         return list.sort((a, b) => (a.time != null && b.time != null ? a.time - b.time : a.time != null ? -1 : b.time != null ? 1 : b.prog - a.prog));
     }
 
@@ -353,10 +367,11 @@ export class Race {
         if (this.syncT > 0) return;
         this.syncT = 0.08;
         const k = this.kart, r = (v, n = 100) => Math.round(v * n) / n;
-        this.room.sync({
+        const pack = {
             n: this.raceNo, t: Math.round(this.now()), x: r(k.x), y: r(k.y), z: r(k.z), w: r(wrap(k.yaw), 1000), d: r(wrap(k.dir), 1000), s: r(k.s, 10),
             g: r(this.prog(), 1000), f: (k.drifting ? 1 : 0) | (k.boostT > 0 ? 2 : 0) | (this.braking ? 4 : 0)
-        });
+        };
+        if (this.items) this.room.patch({ ...pack, ...this.items.net.out() }); else this.room.sync(pack);
     }
 
     /* ───────── 그리기 ───────── */
@@ -474,12 +489,13 @@ export class Race {
         if (this.mode !== 'solo' && (force || this.hudT % 20 === 0)) {
             const st = this.standings(), me = st.findIndex(p => p.me) + 1;
             $('hud-rank').innerHTML = `${me}<small>/${st.length}</small>`;
-            $('hud-list').innerHTML = st.map((p, i) => `<li class="${p.me ? 'me' : ''}"><i>${i + 1}</i><span>${esc(p.name)}</span><em>${p.time != null ? '완주' : open ? pct(p.prog) : Math.min(this.laps, Math.floor(p.prog) + 1) + '랩'}</em></li>`).join('');
+            $('hud-list').innerHTML = st.map((p, i) => `<li class="${p.me ? 'me' : ''}"><i>${i + 1}</i><span>${esc(p.name)}</span>${this.items ? this.items.hud.move(p.id, i + 1, performance.now() / 1000) : ''}<em>${p.time != null ? '완주' : open ? pct(p.prog) : Math.min(this.laps, Math.floor(p.prog) + 1) + '랩'}</em></li>`).join('');
         }
     }
 
     dispose() {
         this.dead = true;
+        if (this.items) this.items.dispose();
         SFX.stopBgm(); SFX.engineStop(); SFX.driftStop();
         $('count').className = '';
         this.showLaunch(false);

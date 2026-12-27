@@ -242,6 +242,7 @@ export const SFX = (function () {
     }
 
     return {
+        tone, noise,                                           // 아이템전 효과음(item-sfx.js)이 쓴다
         init, apply, startBgm, stopBgm, engineUpdate, engineStop, driftUpdate, driftStop,
         beep(n) {                                              // 3·2·1·GO!
             if (n === 'go') { [784, 988, 1175].forEach(f => tone(f, 0.75, 'sawtooth', 0.09, 0, 0, { lp: 4200, hold: 0.4 })); noise(0.5, 0.16, 3000, 9000, 'highpass'); tone(98, 0.4, 'sine', 0.3, 0, 49); }

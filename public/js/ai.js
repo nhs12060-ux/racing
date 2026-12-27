@@ -12,8 +12,11 @@ const NAMES = ['도토리', '번개', '토토', '하늘', '마루', '콩이', '�
 const rnd = (a, b) => a + Math.random() * (b - a);
 const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(v => v[1]);
 
+/* 온라인 방의 빈자리를 채울 AI 명단 */
+export const makeCast = n => { const cars = shuffle(Object.keys(CARS).map(Number)), names = shuffle(NAMES); return Array.from({ length: n }, (_, i) => ({ name: names[i], car: cars[i], char: CHAR_IDS[Math.floor(Math.random() * CHAR_IDS.length)] })); };
+
 export class AiField {
-    constructor(world, level, count, slots) {
+    constructor(world, level, count, slots, cast) {      // cast: 온라인에서 모두 같은 AI 를 보도록 정해 둔 명단 [{name, car, char}]
         const F = world.frames, n = F.length, open = world.open;
         this.w = world; this.L = LEVELS[level]; this.F = F; this.n = n; this.open = open; this.laps = world.cfg.laps;
         let len = 0;
@@ -31,7 +34,7 @@ export class AiField {
         const near = (P, x, z, y) => { let b = 0, bd = 1e9; P.forEach((f, i) => { const d = (f.x - x) ** 2 + (f.z - z) ** 2 + ((f.y - y) * 5) ** 2; if (d < bd) { bd = d; b = i; } }); return { i: b, d: Math.sqrt(bd) }; };
         this.routes = [{ frames: F, n, ds: this.ds, curv: this.curv }];
         world.roads.slice(1).forEach(R => {
-            let P = R.frames, at = R.a, fly = -1;
+            let P = R.frames, at = R.a, fly = -1, off = 0;
             if (R.kind === 'upper') {
                 // 좁은 점프대를 타고 날아서 올라가는 길: 점프대와 공중 구간을 앞에 이어 붙인다
                 const g = P[0], wd = world.wedges.filter(o => { const l = (g.x - o.x) * o.dx + (g.z - o.z) * o.dz; return l > 0 && l < 170 && Math.abs((g.x - o.x) * o.nx + (g.z - o.z) * o.nz) < 6; }).sort((p, q) => Math.hypot(p.x - g.x, p.z - g.z) - Math.hypot(q.x - g.x, q.z - g.z))[0];
@@ -41,22 +44,23 @@ export class AiField {
                     if (l > wd.len + 0.01 && fly < 0) fly = i;
                     pre.push({ x: wd.x + wd.dx * l, z: wd.z + wd.dz * l, y: wd.baseY + (i <= 3 ? wd.h * l / wd.len : 0), b: 0, w: wd.wid + 2.5, tx: wd.dx, tz: wd.dz, nx: -wd.dz, nz: wd.dx });
                 }
+                off = pre.length;
                 P = pre.concat(P);
                 at = near(F, wd.x, wd.z, wd.baseY).i;
             }
             const cum = [0];
             for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + Math.hypot(P[i].x - P[i - 1].x, P[i].z - P[i - 1].z));
             const total = cum[P.length - 1], adv = ((R.b - at + n) % n) * this.ds;
-            this.routes.push({ frames: P, n: P.length, cum, total, ds: total / (P.length - 1), curv: bend(P, total / (P.length - 1), false), in: at, out: R.b, adv, lat: side(F[at], P[0].x, P[0].z), fly, land: fly < 0 ? 0 : P.findIndex((f, i) => i > fly && f.y > P[3].y), saves: adv - total > 12 });
+            this.routes.push({ id: R.id, off, frames: P, n: P.length, cum, total, ds: total / (P.length - 1), curv: bend(P, total / (P.length - 1), false), in: at, out: R.b, adv, lat: side(F[at], P[0].x, P[0].z), fly, land: fly < 0 ? 0 : P.findIndex((f, i) => i > fly && f.y > P[3].y), saves: adv - total > 12 });
         });
         this.routes.forEach((R, r) => { R.pads = world.pads.map(p => { const q = near(R.frames, p.x, p.z, p.y); return { p, i: q.i, lat: side(R.frames[q.i], p.x, p.z), d: q.d, r }; }).filter(o => o.d < 14 && Math.abs(o.lat) < R.frames[o.i].w); });
         // 본도로 위에서 비켜 가야 할 것: 움직이는 장애물, 점프대 옆면
         this.blocks = world.hazards.map(h => ({ i: h.i, lat: h.lat, size: h.size })).concat(...world.wedges.map(o => [0, 0.5, 1].map(t => { const x = o.x + o.dx * o.len * t, z = o.z + o.dz * o.len * t, q = near(F, x, z, o.baseY); return { i: q.i, lat: side(F[q.i], x, z), size: o.wid, wedge: true }; })));
-        const cars = shuffle(Object.keys(CARS).map(Number)), names = shuffle(NAMES);
+        const cars = cast ? cast.map(c => c.car) : shuffle(Object.keys(CARS).map(Number)), names = cast ? cast.map(c => c.name) : shuffle(NAMES);
         this.list = Array.from({ length: count }, (_, i) => {
             const slot = slots[i], L = this.L;
             return {
-                name: names[i], car: cars[i], char: CHAR_IDS[Math.floor(Math.random() * CHAR_IDS.length)], weight: CARS[cars[i]].weight, top: 0.5 * CARS[cars[i]].top + 30.7,
+                name: names[i], car: cars[i], char: cast ? cast[i].char : CHAR_IDS[Math.floor(Math.random() * CHAR_IDS.length)], weight: CARS[cars[i]].weight, top: 0.5 * CARS[cars[i]].top + 30.7,
                 s: -(5 + Math.floor(slot / 2) * 7.5), lat: slot % 2 ? 4.2 : -4.2, latT: 0, latV: 0, v: 0,
                 wait: rnd(...L.reaction), tLat: 1, tMis: L.mistake ? rnd(...L.mistake) : 1e9, mis: 0, tBoost: L.boost ? rnd(...L.boost) * 0.7 : 1e9, boost: 0,
                 slip: 0, vy: 0, y: 0, air: false, done: false, time: 0, pose: null, road: 0, u: 0, s0: 0, plan: 0, seen: -1, padT: 0, padSeen: null, padGo: false, fix: { x: 0, z: 0, yaw: 0 }
@@ -138,8 +142,9 @@ export class AiField {
                 if (a.mis > 0) goal *= L.mistakeF;
                 const gap = playerS - a.s;                             // + 면 플레이어가 앞
                 if (gap > 80) goal *= L.catchUp; else if (gap < -100) goal *= L.slow;
+                if (a.mod) goal *= a.mod.top;                          // 아이템전: 걸려 있는 효과 (없으면 null)
             }
-            a.v += (goal - a.v) * Math.min(1, (goal > a.v ? 1.5 : 3.2) * dt);
+            a.v += (goal - a.v) * Math.min(1, (goal > a.v ? 1.5 * (a.mod ? a.mod.acc : 1) : 3.2) * dt);
             const road = a.road;
             this.advance(a, dt);
             if (a.road !== road) { this.place(a, dt); return; }         // 길을 갈아탄 순간에는 새 길 위에 자리만 잡는다
@@ -161,7 +166,7 @@ export class AiField {
             const block = this.list.find(o => o !== a && o.road === a.road && o.s > a.s && o.s - a.s < 9 && Math.abs(o.lat - a.lat) < 3);
             const dodge = block ? (a.lat >= block.lat ? 5 : -5) : 0;
             let want = a.latT + inside + dodge;
-            if (k0 && Math.abs(k0.y - a.y) < 2.4) {
+            if (k0 && !a.ghost && Math.abs(k0.y - a.y) < 2.4) {
                 const p = a.pose, dx = k0.x - p.x, dz = k0.z - p.z, gap = dx * Math.sin(p.dir) + dz * Math.cos(p.dir), off = dx * p.nx + dz * p.nz;
                 if (gap > 0 && gap < 18 && Math.abs(off) < 3.4 && k0.s < a.v + 3) {
                     const at = a.lat + off, s = off > 0 ? -1 : 1;
@@ -170,6 +175,7 @@ export class AiField {
             }
             const pad = R.pads.find(o => ahead(o.i) >= 0 && ahead(o.i) < 15);          // 앞에 부스터 패드가 있으면 노린다
             if (pad) { if (a.padSeen !== pad) { a.padSeen = pad; a.padGo = Math.random() < L.pad; } if (a.padGo) want = pad.lat + dodge * 0.4; } else a.padSeen = null;
+            if (a.seek != null) want = a.seek + dodge * 0.3;            // 아이템전: 상자로 가거나 함정을 피한다
             if (a.plan) want = this.routes[a.plan].lat;                 // 고른 갈림길 입구 쪽으로 붙는다
             if (!a.road) for (const h of this.blocks) {                 // 장애물은 넓은 쪽으로 돌아간다
                 const d = ahead(h.i), r = h.size + 2.5;
@@ -193,7 +199,7 @@ export class AiField {
         const A = this.list;
         for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) {
             const a = A[i], b = A[j], p = a.pose, q = b.pose;
-            if (Math.abs(a.y - b.y) > 2.4) continue;
+            if (Math.abs(a.y - b.y) > 2.4 || a.ghost || b.ghost) continue;
             const t = touch(p.x - q.x, p.z - q.z, p.yaw, q.yaw);
             if (!t) continue;
             const rel = (Math.sin(p.dir) * a.v - Math.sin(q.dir) * b.v) * t.nx + (Math.cos(p.dir) * a.v - Math.cos(q.dir) * b.v) * t.nz, w = b.weight / (a.weight + b.weight), J = Math.max(0, -1.3 * rel);

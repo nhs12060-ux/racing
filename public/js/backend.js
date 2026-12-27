@@ -20,12 +20,12 @@ async function isAdmin(user) {
 const cleanName = s => String(s || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 12);
 const fail = msg => { const e = new Error(msg); e.userMessage = msg; return e; };
 
-const newProfile = name => ({ name, coins: 50, trophies: 0, cars: { 1: true, 2: true, 3: true, 4: true, 5: true, 6: true, 13: true }, paints: { 0: true, 1: true }, car: 13, char: 1, login: '', paint: 0, ups: {}, records: {} });
+const newProfile = name => ({ name, coins: 50, trophies: 0, cars: { 1: true, 2: true, 3: true, 4: true, 5: true, 6: true, 13: true }, paints: { 0: true, 1: true }, car: 13, char: 1, login: '', paint: 0, ups: {}, records: {}, itemRecords: {} });
 /* Realtime Database 는 1,2,3… 키를 배열로 돌려줄 수 있어 항상 객체로 되돌린다 */
 const asMap = v => { const o = {}; if (v) Object.keys(v).forEach(k => { if (v[k] !== null && v[k] !== undefined) o[k] = v[k]; }); return o; };
 function normalize(p, name) {
     const o = Object.assign(newProfile(name), p || {});
-    ['cars', 'paints', 'ups', 'records'].forEach(k => { o[k] = asMap(o[k]); });
+    ['cars', 'paints', 'ups', 'records', 'itemRecords'].forEach(k => { o[k] = asMap(o[k]); });
     Object.keys(o.ups).forEach(k => { o.ups[k] = asMap(o.ups[k]); });
     [1, 2, 3, 4, 5, 6, 13].forEach(i => { o.cars[i] = true; });
     o.paints[0] = o.paints[1] = true;
@@ -95,6 +95,7 @@ async function firebaseDb(cfg) {
 }
 
 async function findConfig() {
+    if (location.hostname === 'localhost' && new URLSearchParams(location.search).has('offline')) return null;      // 개발용: 서버 없이 시험
     if (firebaseConfig.apiKey && firebaseConfig.databaseURL) return firebaseConfig;
     if (/\.(web\.app|firebaseapp\.com)$/.test(location.hostname)) {
         try { const c = await (await fetch('/__/firebase/init.json')).json(); if (c.databaseURL) return c; } catch { /* 로컬 모드로 */ }
@@ -287,10 +288,12 @@ export const backend = {
         await Promise.race([wait, new Promise((_, rej) => setTimeout(() => rej(fail('방 연결 시간이 초과되었습니다.')), 10000))]);
         Object.assign(room, {
             isHost: () => room.meta && room.meta.host === this.uid,
+            setRule: v => guard(() => db.update(`rooms/${code}/meta`, { ...v, status: 'waiting' })),            // 스피드전/아이템전, AI 난이도
+            patch: s => db.update(st, s).catch(() => {}),                                                     // 바뀐 칸만 보낸다 (아이템전)
             setMap: m => guard(() => db.update(`rooms/${code}/meta`, { map: m, status: 'waiting' })),
-            start: () => guard(async () => {
+            start: (extra = {}) => guard(async () => {
                 await db.remove(`rooms/${code}/state`).catch(() => {});
-                await db.update(`rooms/${code}/meta`, { status: 'race', race: (room.meta.race || 0) + 1, startsAt: this.now() + 6500 });
+                await db.update(`rooms/${code}/meta`, { status: 'race', race: (room.meta.race || 0) + 1, startsAt: this.now() + 6500, ...extra });
             }),
             backToLobby: () => db.update(`rooms/${code}/meta`, { status: 'waiting' }).catch(() => {}),
             sync: s => db.set(st, s).catch(() => {}),

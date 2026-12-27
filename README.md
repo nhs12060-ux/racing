@@ -57,6 +57,11 @@ npx firebase-tools deploy --only hosting,database --project 내프로젝트ID
 | `js/audio.js` | 배경음악과 효과음 합성 |
 | `js/world.js` | 도로·가드레일·배경·날씨, 지면 조회 |
 | `js/race.js` · `js/ai.js` | 레이스 진행과 HUD · AI 레이서 |
+| `js/item-data.js` | 아이템전 설정: 12개 아이템 수치, 순위별 확률, 상자 간격·재생성·맵별 위치, 보상 |
+| `js/item-race.js` | 아이템전과 레이스를 잇는 연결부 |
+| `js/item-engine.js` · `js/item-rules.js` · `js/item-boxes.js` | 획득·사용·물체 판정 · 방어와 상태 효과 규칙 · 상자 배치 |
+| `js/item-ai.js` · `js/item-net.js` | AI 의 아이템 판단 · 온라인 동기화(심판 방식) |
+| `js/item-models.js` · `js/item-fx.js` · `js/item-hud.js` · `js/item-sfx.js` | 아이템 3D 모델 · 화면 효과 · 칸과 경고 표시 · 효과음 |
 | `js/lobby.js` · `js/main.js` | 메인 화면 3D 배경 · 메뉴와 보상 |
 | `js/backend.js` | Firebase / 오프라인 저장, 멀티 방 |
 | `database.rules.json` | 데이터베이스 보안 규칙 |
