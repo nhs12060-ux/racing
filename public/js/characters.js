@@ -35,9 +35,12 @@ const onHead = (r, p, t) => V(Math.sin(p) * Math.sin(t) * r, Math.cos(t) * r, Ma
 const torsoR = curve([[0, 0.262], [0.07, 0.288], [0.16, 0.276], [0.3, 0.246], [0.4, 0.2], [0.47, 0.13]]);
 const onTorso = (p, y, off = 0) => { const r = torsoR(y) + off; return V(Math.sin(p) * r, y, Math.cos(p) * r * 0.84); };
 
+/* 손등이 향하는 쪽: 팔을 앞이나 옆으로 뻗으면 위, 아래로 내리면 몸 바깥쪽(손바닥이 몸을 향한다) */
+const backOfHand = (d, s) => V(0, 1, 0).lerp(V(s, 0, 0.25), ss(0.5, 0.85, Math.abs(d.y))).normalize();
+
 /* 추가 캐릭터 모델. kit(id) 가 있는 번호는 characters-extra.js / characters-duo.js 가 그린다 */
-const X = extraParts({ V, mix, ss, curve, onHead, onTorso, SKIN, WHITE, BLACK });
-const D = duoParts({ V, mix, ss, onHead, onTorso, SKIN, tools: X.tools });
+const X = extraParts({ V, mix, ss, curve, backOfHand, onHead, onTorso, SKIN, WHITE, BLACK });
+const D = duoParts({ V, mix, ss, backOfHand, onHead, onTorso, SKIN, tools: X.tools });
 const kit = id => (X.wear[id] ? X : D.wear[id] ? D : null);
 
 /* 색·광택을 꼭짓점에 칠해 한 덩어리로 합친다 (캐릭터 하나 = 드로우콜 2번) */
@@ -347,7 +350,7 @@ function sleeve(b, id, sh, el, wr, s) {
 function hand(b, id, at, dir, s) {
     if (kit(id)) return kit(id).hand(b, id, at, dir, s);
     const g = { 1: [WHITE, WHITE, 0x1b4be2], 2: [0xf77fb2, SKIN, WHITE], 3: [0x15141b, SKIN, 0x7d35e6] }[id], big = id === 1 ? 1.16 : 1;
-    const d = dir.clone().normalize(), up = Math.abs(d.y) > 0.8 ? V(0, 0, 1) : V(0, 1, 0), side = V(0, 0, 0).crossVectors(up, d).normalize(), n = V(0, 0, 0).crossVectors(d, side).normalize();
+    const d = dir.clone().normalize(), up = backOfHand(d, s), side = V(0, 0, 0).crossVectors(up, d).normalize(), n = V(0, 0, 0).crossVectors(d, side).normalize();
     const q = (f, w, h) => at.clone().addScaledVector(d, f * big).addScaledVector(side, w * big).addScaledVector(n, h * big);
     b.fx(0.55);
     const pl = q(0, 0, 0); b.ball(g[0], 0.098 * big, pl.x, pl.y, pl.z, 1, 0.92, 1);
@@ -396,10 +399,11 @@ function leg(b, id, hip, kn, ft, s) {
 
 /* 자세: 골반이 원점. 앉기/오토바이는 골반을 좌석에 맞춰 놓는다 */
 const POSES = {
-    stand: { lean: 0, head: [0, 0.93, 0], elbow: [0.38, 0.14, 0.02], hand: [0.47, -0.08, 0.09], knee: [0.135, -0.24, 0.03], foot: [0.155, -0.46, 0.0] },
-    sit: { lean: 0, head: [0, 0.91, 0.03], elbow: [0.4, 0.14, 0.22], hand: [0.19, 0.2, 0.5], knee: [0.16, 0.04, 0.42] },
-    ride: { lean: 0.16, turn: -1.2, head: [0, 0.91, 0.1], elbow: [0.42, 0.25, 0.08], hand: [0.68, 0.27, 0.12], knee: [0.26, -0.2, 0.15], foot: [0.31, -0.42, 0.0] },   // 옆으로 서서 균형 잡기: 고개만 가는 쪽(-x)으로 돌린다
-    bike: { lean: 0.72, head: [0, 0.7, 0.5], elbow: [0.44, 0.1, 0.6], hand: [0.42, 0.06, 0.94], knee: [0.34, -0.06, 0.42], foot: [0.3, -0.56, 0.02] }
+    stand: { lean: 0, head: [0, 0.93, 0], elbow: [0.37, 0.14, -0.03], hand: [0.45, -0.08, 0.07], knee: [0.135, -0.24, 0.03], foot: [0.155, -0.46, 0.0], toe: 0.16 },
+    sit: { lean: 0, head: [0, 0.91, 0.03], elbow: [0.36, 0.12, 0.2], hand: [0.2, 0.2, 0.46], knee: [0.16, 0.03, 0.38] },
+    ride: { lean: 0.16, turn: -1.2, head: [0, 0.91, 0.1], elbow: [0.42, 0.25, 0.08], hand: [0.68, 0.27, 0.12], knee: [0.26, -0.2, 0.15], foot: [0.31, -0.42, 0.0], toe: 0.5 },   // 옆으로 서서 균형 잡기: 고개만 가는 쪽(-x)으로 돌린다
+    bike: { lean: 0.8, head: [0, 0.7, 0.55], elbow: [0.43, 0.09, 0.52], hand: [0.47, 0.12, 0.86], knee: [0.36, -0.1, 0.27], foot: [0.34, -0.43, 0.0], toe: 0.08 },
+    perch: { lean: 0, head: [0, 0.91, 0.03], elbow: [0.38, 0.16, 0.04], hand: [0.47, 0.14, 0.34], knee: [0.16, 0.03, 0.36], foot: [0.18, -0.28, 0.42], toe: 0.12 }   // 걸터앉아 양옆 조종간을 잡는다
 };
 
 const cache = {};
@@ -454,7 +458,7 @@ function parts(id, pose) {
         from = b.list.length;
         leg(b, id, hip, kn, ft, s);
         thin(b.list.slice(from), ft ? [hip, kn, ft] : [hip, kn]);
-        if (ft) shoe(b, id, ft.x, ft.y - 0.01, ft.z + 0.02, s);
+        if (ft) { b.m.makeRotationY(s * (P.toe || 0)).setPosition(ft.x, 0, ft.z); shoe(b, id, 0, ft.y - 0.01, 0.02, s); b.m.identity(); }   // 발끝은 무릎처럼 조금 바깥을 본다
     });
     if (pose !== 'sit') { if (id === 5) X.tail(b); else if (id === 6) D.tail(b); }
     b.m.copy(headM);
@@ -474,7 +478,7 @@ function parts(id, pose) {
     return (cache[key] = { geo, faceGeo, face: cache[fk] });
 }
 
-/* pose: stand | sit | bike | ride */
+/* pose: stand | sit | bike | ride | perch */
 export function buildCharacter(id, pose = 'stand') {
     const p = parts(CHARS[id] ? id : 1, pose), g = new THREE.Group();
     const body = new THREE.Mesh(p.geo, clay());

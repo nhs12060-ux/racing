@@ -55,7 +55,7 @@ export function drawExtraFace(g, id) {
 }
 
 /* characters.js 가 넘겨주는 도구 */
-export function extraParts({ V, mix, ss, curve, onHead, onTorso, SKIN, WHITE, BLACK }) {
+export function extraParts({ V, mix, ss, backOfHand, curve, onHead, onTorso, SKIN, WHITE, BLACK }) {
     const NAVY = 0x14161f, BLUE = 0x1a62ee, DEEP = 0x123aa8, CYAN = 0x35e4ff, SILVER = 0xc9d2e4;
     const PINK = 0xf08fd8, ROSE = 0xff5fa8, COAL = 0x1f1f29, SNOW = 0xfaf5fb, STEEL = 0x74778a;
 
@@ -262,7 +262,7 @@ export function extraParts({ V, mix, ss, curve, onHead, onTorso, SKIN, WHITE, BL
     }
     /* 큼직한 장갑 낀 주먹 */
     function hand(b, id, at, dir, s) {
-        const c = id === 4 ? WHITE : SNOW, k = id === 4 ? 1.36 : 1.26, d = dir.clone().normalize(), up = Math.abs(d.y) > 0.8 ? V(0, 0, 1) : V(0, 1, 0);
+        const c = id === 4 ? WHITE : SNOW, k = id === 4 ? 1.36 : 1.26, d = dir.clone().normalize(), up = backOfHand(d, s);
         const side = up.clone().cross(d).normalize(), n = d.clone().cross(side).normalize();
         const q = (f, w, h) => at.clone().addScaledVector(d, f * k).addScaledVector(side, w * k).addScaledVector(n, h * k), o = q(0.01, 0, 0.005);
         b.fx(0.55).ball(c, 0.112 * k, o.x, o.y, o.z);

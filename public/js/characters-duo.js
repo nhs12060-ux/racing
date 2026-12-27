@@ -36,7 +36,7 @@ export function drawDuoFace(g, id) {
     g.strokeStyle = '#8a4a44'; g.lineWidth = 5; g.beginPath(); g.moveTo(240, 305); g.quadraticCurveTo(256, 299, 272, 305); g.stroke();
 }
 
-export function duoParts({ V, mix, ss, onHead, onTorso, SKIN, tools }) {
+export function duoParts({ V, mix, ss, backOfHand, onHead, onTorso, SKIN, tools }) {
     const { puck, ring, facing, cuff, poly, scaled } = tools;
     const WHITE = 0xf2f5ff, SHADE = 0xc3d0ee, BLUE = 0x1f62f0, DEEP = 0x173a9c, CYAN = 0x3fb8ff, NAVY = 0x141828, SILVER = 0xc6cad8, PANEL = 0xdfe7fb;
     const COAT = 0x1d1923, COAT2 = 0x2a2433, PURPLE = 0x7a3fc0, RED = 0xe31b3a, WINE = 0x8a1030, INK = 0x121016, GREY = 0x8f8d9c;
@@ -226,7 +226,7 @@ export function duoParts({ V, mix, ss, onHead, onTorso, SKIN, tools }) {
 
     /* 손가락 끝이 나온 검은 장갑 */
     function hand(b, id, p, dir, s) {
-        const c = id === 6 ? NAVY : INK, k = 1.24, d = dir.clone().normalize(), up = Math.abs(d.y) > 0.8 ? V(0, 0, 1) : V(0, 1, 0);
+        const c = id === 6 ? NAVY : INK, k = 1.24, d = dir.clone().normalize(), up = backOfHand(d, s);
         const side = up.clone().cross(d).normalize(), n = d.clone().cross(side).normalize();
         const q = (f, w, h) => p.clone().addScaledVector(d, f * k).addScaledVector(side, w * k).addScaledVector(n, h * k), o = q(0.01, 0, 0.005);
         b.fx(0.5).ball(c, 0.11 * k, o.x, o.y, o.z);

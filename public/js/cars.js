@@ -1,4 +1,4 @@
-// 탈것 15종: 능력치 + 3D 모델
+// 탈것 16종: 능력치 + 3D 모델
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
@@ -27,7 +27,8 @@ export const CARS = {
     12: car('FX 포뮬러', '바닥에 붙어 달리는 네온 F1', 0x1450e6, 2500, { top: 74, acc: 56, boostTop: 114, boostAcc: 166, boostS: 2.1, grip: 75, turn: 2.4, drift: 3.75, gauge: 57, weight: 0.8 }),
     13: car('KX 블루스톰', '네온 휠을 단 레이싱 카트', 0x1450e6, 0, { top: 64, acc: 45, boostTop: 101, boostAcc: 134, boostS: 2.0, grip: 63, turn: 2.2, drift: 3.5, gauge: 52, weight: 0.95 }),
     14: car('KX 블루스톰 GT', '네온 휠을 단 최고급 슈퍼카', 0x1450e6, 3200, { top: 75, acc: 57, boostTop: 115, boostAcc: 170, boostS: 2.25, grip: 75, turn: 2.4, drift: 4.0, gauge: 61, weight: 1.2 }),
-    15: car('비도', '보랏빛 불꽃을 두른 마검을 타고 난다', 0x8a2be2, 1000, { top: 67, acc: 50, boostTop: 105, boostAcc: 150, boostS: 2.2, grip: 67, turn: 2.35, drift: 3.8, gauge: 58, weight: 0.75 })
+    15: car('비도', '보랏빛 불꽃을 두른 마검을 타고 난다', 0x8a2be2, 1000, { top: 67, acc: 50, boostTop: 105, boostAcc: 150, boostS: 2.2, grip: 67, turn: 2.35, drift: 3.8, gauge: 58, weight: 0.75 }),
+    16: car('오비트 링', '빛의 궤도를 두르고 떠서 달리는 고리', 0x349aff, 1400, { top: 70.5, acc: 53, boostTop: 109, boostAcc: 156, boostS: 2.2, grip: 69, turn: 2.35, drift: 3.8, gauge: 58, weight: 0.85 })
 };
 export const CAR_IDS = Object.keys(CARS).map(Number).sort((a, b) => CARS[a].price - CARS[b].price || (b === 13) - (a === 13) || a - b);   // 블루스톰 먼저, 그다음 가격순
 export const STAT_LABELS = ['최고속도', '가속', '코너링', '드리프트', '부스터', '무게'];
@@ -473,11 +474,12 @@ const MODELS = {
         b.mirror(W, [[0.27, 0.78, -0.42], [0.31, 0.7, -0.5], [0.33, 0.68, -1.0], [0.32, 0.58, -1.5], [0.32, 0.46, -1.36], [0.31, 0.42, -0.62], [0.25, 0.56, -0.8]]);
         b.both(s => {
             b.bar(D, 0.07, [s * 0.27, 0.66, -0.3], [s * 0.27, 0.6, -1.38]); b.cyl(M.chrome(), 0.08, 0.08, 0.05, s * 0.34, 0.6, -1.38, 0, 0, Math.PI / 2, 10);
-            b.bar(D, 0.06, [s * 0.2, 1.24, 1.0], [s * 0.2, 0.58, 1.42]); b.bar(D, 0.035, [s * 0.1, 1.42, 0.8], [s * 0.42, 1.42, 0.62]); b.bar(K, 0.05, [s * 0.36, 1.42, 0.65], [s * 0.5, 1.41, 0.58]);
+            b.bar(D, 0.06, [s * 0.2, 1.24, 1.0], [s * 0.2, 0.58, 1.42]); b.bar(D, 0.035, [s * 0.1, 1.42, 0.8], [s * 0.36, 1.42, 0.5]); b.bar(K, 0.05, [s * 0.33, 1.42, 0.52], [s * 0.5, 1.41, 0.42]);
+            b.bar(M.chrome(), 0.035, [s * 0.2, 0.78, -0.24], [s * 0.42, 0.78, -0.24]);   // 발판
         });
         b.add(paint, new THREE.TorusGeometry(0.66, 0.1, 6, 14, Math.PI * 0.62).rotateZ(0.45).rotateY(Math.PI / 2), 0, 0.58, 1.42, 0, 0, 0, 1.7, 1, 1);
         b.cyl(D, 0.09, 0.12, 0.5, 0.24, 0.42, -0.5, Math.PI / 2);
-        b.seat = sit(0, 1.32, -0.42, 0.86, 'bike');
+        b.seat = sit(0, 1.32, -0.3, 0.86, 'bike');
         return { bike: true, wheels: [[0, 1.42, 0.58, 0.28], [0, -1.38, 0.6, 0.4]], style: 'neon', flame: [[0.24, 0.42, -0.9]] };
     },
     7(b, paint, tail) {                                       // 레트로 비틀형
@@ -642,7 +644,6 @@ const MODELS = {
         b.center(K, [[0.5, 0.42, 0.62], [0.5, 0.74, 0.6], [0.5, 0.42, -0.95], [0.5, 0.78, -0.95]]);
         b.mirror(W, [[0.52, 1.0, 0.72], [0.78, 0.9, 0.74], [0.5, 0.82, 0.02], [0.93, 0.76, 0], [0.62, 0.6, 0.6], [0.6, 0.6, 0], [0.86, 0.62, 0.3]]);
         b.mirror(W, [[0.5, 0.82, 0.04], [0.93, 0.76, 0.04], [0.5, 1.14, -1.05], [0.78, 1.04, -1.05], [0.98, 0.86, -0.72], [0.6, 0.6, 0], [0.62, 0.7, -1]]);
-        b.add(D, new THREE.TorusGeometry(0.19, 0.035, 8, 20), 0, 1.06, 0.42, -0.55); b.bar(D, 0.03, [0, 1.04, 0.44], [0, 0.88, 0.68]);
         b.center(D, [[0.34, 0.6, -0.42], [0.36, 0.7, -0.45], [0.36, 1.25, -0.92], [0.28, 1.36, -1.0], [0.34, 0.7, -0.9], [0.28, 1.3, -1.12]]);
         b.seat = sit(0, 0.9, -0.36, 0.8);
         // 옆 포드: 파랑 + 노란 줄 + 체크 + 네온
@@ -768,8 +769,99 @@ const MODELS = {
         b.parts.forEach(list => list.forEach(g => g.scale(k, k, k).translate(0, H, 0)));
         b.seat = { ...sit(0, H + 0.075 + 0.5 * 0.92, 0.5, 0.92, 'ride'), ry: PI / 2 };   // 옆으로 서서 탄다
         return { bike: true, hover: true, wheels: [[0.3, 1.1, 0.4, 0.2], [0.3, -1.0, 0.4, 0.2]], style: 'neon', flame: [[0, H, -3.4 * k]], fire: 0x9a3bff };
+    },
+    16(b, paint, tail) {                                      // 오비트 링: 떠다니는 타원 고리 + 비스듬히 두른 빛의 궤도. 고리 안쪽 좌석에 앉는다
+        const CY = 1.8, A = 0.81, B = 1.08, W = M.panel(), D = M.dark(), K = M.black(), tint = paint.userData.tint, E = glowEdge(tint), G = new THREE.MeshBasicMaterial({ color: tint });
+        if (paint.userData.plain) { paint.emissive.set(tint); paint.emissiveIntensity = 0.5; }   // 수정이 스스로 빛난다
+        tail.color.set(tint); tail.emissive.set(tint);
+        // 고리를 따라 휘는 조각. a: 꼭대기에서 잰 각도(도), n: 고리 중심선에서 바깥쪽, z: 앞뒤 반폭, tip: 끝이 뾰족해지는 정도
+        const at = (deg, n) => { const a = deg * PI / 180, x = Math.sin(a), y = Math.cos(a), nx = x / A, ny = y / B, l = Math.hypot(nx, ny); return [A * x + nx / l * n, CY + B * y + ny / l * n]; };
+        const arc = (m, a0, a1, n0, n1, z, tip = 0, low = 0.03) => {
+            const rows = [], seg = Math.max(6, Math.ceil(Math.abs(a1 - a0) / 4)), mid = (n0 + n1) / 2, flip = a1 < a0;
+            for (let i = 0; i <= seg; i++) {
+                const t = i / seg, q = tip ? low + (1 - low) * Math.sin(Math.min(1, Math.min(t, 1 - t) / tip) * PI / 2) : 1, a = a0 + (a1 - a0) * t;
+                const lo = mid + (n0 - mid) * q, hi = mid + (n1 - mid) * q, zz = z * (0.4 + 0.6 * q) * (0.78 + 0.22 * Math.abs(Math.sin(a * PI / 180))), c = Math.min(0.05, (hi - lo) * 0.42, zz * 0.4), lead = low > 0.1 ? (t < 0.5 ? -1 : 1) * 3 * Math.sign(a1 - a0) * Math.max(0, 1 - Math.min(t, 1 - t) / tip) : 0;
+                rows.push([[lo, -zz + c], [lo, zz - c], [lo + c, zz], [hi - c, zz], [hi, zz - c], [hi, -zz + c], [hi - c, -zz], [lo + c, -zz]].map(([n, d]) => [...at(a + lead * (n - mid) / (n1 - mid), n), d]));   // 바깥쪽이 조금 더 길게 덮인다
+            }
+            const put = (pos, idx) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); b.add(m, g); };
+            for (let k = 0; k < 8; k++) {                         // 면마다 따로 만들어 모서리는 또렷하고 휘는 방향은 매끈하다
+                const pos = [], idx = [], l = (k + 1) % 8;
+                rows.forEach(w => pos.push(...w[k], ...w[l]));
+                for (let i = 0; i < seg; i++) { const p = i * 2; idx.push(...(flip ? [p, p + 1, p + 3, p, p + 3, p + 2] : [p, p + 3, p + 1, p, p + 2, p + 3])); }
+                put(pos, idx);
+            }
+            [[rows[0], flip], [rows[seg], !flip]].forEach(([w, f]) => { const idx = []; for (let k = 1; k < 7; k++) idx.push(0, f ? k : k + 1, f ? k + 1 : k); put(w.flat(), idx); });
+        };
+        const gem = (m, x, y, z, w, up, down, d) => b.hull(m, [[x - w, y, z], [x + w, y, z], [x, y + up, z], [x, y - down, z], [x, y, z + d], [x, y, z - d]]);
+        arc(D, 0, 360, -0.1, 0.07, 0.19);
+        b.both(s => {
+            const P = (m, a0, a1, ...r) => arc(m, s * a0, s * a1, ...r);
+            // 흰 갑옷판 (사이로 검은 뼈대가 보인다)
+            P(W, 13, 50, 0.0, 0.16, 0.25, 0.16, 0.5); P(W, 45, 82, 0.03, 0.19, 0.27, 0.16, 0.55);
+            P(W, 98, 137, 0.03, 0.19, 0.27, 0.16, 0.55); P(W, 132, 164, 0.0, 0.15, 0.25, 0.16, 0.4);
+            P(paint, 52, 74, 0.17, 0.215, 0.11, 0.3); P(paint, 106, 128, 0.17, 0.215, 0.11, 0.3);
+            // 안쪽 빛띠
+            P(E, 20, 72, -0.135, -0.085, 0.12, 0.1); P(paint, 18, 75, -0.12, -0.06, 0.185, 0.1);
+            P(E, 100, 128, -0.135, -0.085, 0.1, 0.15);
+            // 바깥으로 뻗은 깃
+            P(W, 136, 160, 0.2, 0.28, 0.1, 0.5); P(paint, 142, 156, 0.31, 0.36, 0.06, 0.5); P(W, 22, 46, 0.19, 0.25, 0.09, 0.5);
+            // 옆 추진기: 흰 하우징 + 빛나는 동심원 + 수정
+            b.hull(W, [[0.72, 0.34, 0.2], [0.72, 0.34, -0.2], [0.72, -0.34, 0.2], [0.72, -0.34, -0.2], [0.98, 0.29, 0.13], [0.98, 0.29, -0.13], [0.98, -0.29, 0.13], [0.98, -0.29, -0.13], [0.74, 0.12, 0.36], [0.74, -0.12, 0.36], [0.74, 0.12, -0.36], [0.74, -0.12, -0.36], [0.98, 0.12, 0.29], [0.98, -0.12, 0.29], [0.98, 0.12, -0.29], [0.98, -0.12, -0.29]].map(p => [p[0] * s, p[1] + CY, p[2]]));
+            b.cyl(D, 0.25, 0.25, 0.08, s * 0.98, CY, 0, 0, 0, PI / 2, 28); b.add(paint, new THREE.TorusGeometry(0.225, 0.04, 8, 32), s * 1.02, CY, 0, 0, PI / 2, 0); b.add(E, new THREE.TorusGeometry(0.15, 0.022, 8, 28), s * 1.025, CY, 0, 0, PI / 2, 0);
+            b.cyl(D, 0.055, 0.075, 0.16, s * 1.08, CY, 0, 0, 0, PI / 2, 10);
+            b.hull(paint, [[1.13, 0.31, 0], [1.13, -0.31, 0], [1.33, 0, 0], [1.08, 0, 0], [1.17, 0, 0.075], [1.17, 0, -0.075]].map(p => [p[0] * s, p[1] + CY, p[2]]));
+            b.hull(E, [[1.16, 0.16, 0], [1.16, -0.16, 0], [1.25, 0, 0], [1.12, 0, 0], [1.175, 0, 0.09], [1.175, 0, -0.09]].map(p => [p[0] * s, p[1] + CY, p[2]]));
+            // 떠다니는 수정 조각
+            [[1.12, -0.62, 0.05, 0.6, 0.2], [0.98, 0.72, -0.05, -0.5, 0.2]].forEach(([x, y, z, r, h]) => b.add(paint, new THREE.OctahedronGeometry(1), s * x, CY + y, z, 0, 0, -s * r, 0.055, h, 0.05));
+            // 조종간: 고리에서 뻗어 나와 손에 잡힌다
+            b.bar(D, 0.035, [s * 0.7, CY - 0.5, 0.1], [s * 0.35, CY - 0.6, 0.38]); b.bar(K, 0.04, [s * 0.35, CY - 0.66, 0.38], [s * 0.35, CY - 0.5, 0.4]); b.ball(E, 0.045, s * 0.35, CY - 0.47, 0.403);
+        });
+        // 꼭대기 별 수정
+        const T = CY + B + 0.1;
+        gem(paint, 0, T, 0, 0.17, 0.56, 0.36, 0.19); gem(paint, 0, T + 0.02, 0, 0.32, 0.13, 0.15, 0.15);
+        gem(E, 0, T - 0.02, 0.13, 0.1, 0.2, 0.22, 0.13); gem(W, 0, T - 0.08, -0.17, 0.13, 0.12, 0.18, 0.1);
+        // 아래: 앞은 수정, 뒤는 흰 테를 두른 둥근 핵
+        const L = CY - B - 0.02;
+        b.center(D, [[0.24, L + 0.16, 0.2], [0.24, L + 0.16, -0.24], [0.1, L - 0.2, 0.14], [0.1, L - 0.2, -0.16], [0.3, L, 0.1], [0.3, L, -0.14]]);
+        gem(paint, 0, L - 0.12, 0, 0.12, 0.1, 0.42, 0.12); gem(paint, 0, L + 0.03, 0.17, 0.13, 0.24, 0.24, 0.12); gem(E, 0, L + 0.04, 0.24, 0.07, 0.14, 0.13, 0.08);
+        b.center(W, [[0.17, L + 0.34, -0.12], [0.17, L + 0.34, -0.26], [0.3, L + 0.17, -0.12], [0.28, L + 0.17, -0.28], [0.13, L + 0.21, -0.32], [0.33, L + 0.06, -0.14]]);
+        b.cyl(K, 0.19, 0.2, 0.1, 0, L + 0.03, -0.27, PI / 2, 0, 0, 24); b.add(G, new THREE.TorusGeometry(0.135, 0.028, 8, 28), 0, L + 0.03, -0.325); b.cyl(tail, 0.095, 0.095, 0.05, 0, L + 0.03, -0.315, PI / 2, 0, 0, 20);
+        // 좌석
+        const S = CY - B + 0.23;
+        b.center(D, [[0.13, S - 0.05, 0.3], [0.2, S - 0.05, -0.12], [0.13, S - 0.3, 0.12], [0.18, S - 0.3, -0.12]]);
+        b.add(W, loft([[0.44, 0.26, S - 0.08, S + 0.03, 0.96], [0.38, 0.35, S - 0.12, S + 0.06, 0.96], [0.12, 0.4, S - 0.13, S + 0.06, 0.96], [-0.14, 0.35, S - 0.1, S + 0.06, 0.96], [-0.2, 0.26, S - 0.06, S + 0.03, 0.96]], 4));
+        b.add(D, loft([[0.36, 0.24, S + 0.03, S + 0.09, 0.9], [0.12, 0.31, S + 0.03, S + 0.115, 0.9], [-0.1, 0.27, S + 0.03, S + 0.09, 0.9]], 4)); b.box(E, 0.34, 0.03, 0.02, 0, S - 0.02, 0.44);
+        b.center(W, [[0.2, S + 0.04, -0.13], [0.2, S + 0.04, -0.22], [0.25, S + 0.24, -0.17], [0.25, S + 0.24, -0.25], [0.14, S + 0.34, -0.19], [0.14, S + 0.34, -0.26]]); b.center(paint, [[0.13, S + 0.12, -0.12], [0.15, S + 0.23, -0.14], [0.08, S + 0.29, -0.165], [0.13, S + 0.12, -0.2], [0.08, S + 0.29, -0.2]]);
+        // 빛의 궤도: 비스듬한 타원 띠. 굵기가 변하고 빛이 한 바퀴씩 돈다
+        const orbit = orbitMats(tint), band = (m, w, h) => {
+            const pos = [], n = 96, q = a => { const v = w * (0.32 + 0.68 * Math.pow(0.5 + 0.5 * Math.cos(a - 0.35), 0.8)), c = Math.cos(a), s = Math.sin(a); return [[(1.44 + v) * s, 0, (1.06 + v) * c], [1.44 * s, h * v / w, 1.06 * c], [(1.44 - v) * s, 0, (1.06 - v) * c], [1.44 * s, -h * v / w, 1.06 * c]]; };
+            for (let i = 0; i < n; i++) { const a = q(i / n * PI * 2), c = q((i + 1) / n * PI * 2); for (let k = 0; k < 4; k++) { const l = (k + 1) % 4; pos.push(...a[k], ...a[l], ...c[k], ...c[k], ...a[l], ...c[l]); } }
+            const g = new THREE.BufferGeometry();
+            g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+            b.add(m, g, 0, CY + 0.12, 0, 0.27, 0, 0.27);
+        };
+        band(orbit.core, 0.075, 0.03); band(orbit.halo, 0.15, 0.075);
+        b.seat = sit(0, S + 0.115 + 0.1, 0.1, 0.74, 'perch');
+        return { bike: true, hover: true, wheels: [[0.5, 0.4, 0.4, 0.2], [0.5, -0.4, 0.4, 0.2]], style: 'neon', flame: [[0, L + 0.03, -0.36]], fire: tint, shadow: [3.3, 2.8] };
     }
 };
+/* 오비트 링의 궤도: 밝은 심 + 은은한 겉빛. 차 둘레를 도는 빛 덩어리는 각도로 계산한다 */
+function orbitMats(tint) {
+    const time = { value: 0 }, base = new THREE.Color(tint);
+    const make = (o, k) => {
+        const m = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, ...o });
+        m.onBeforeCompile = s => {
+            s.uniforms.uSpin = time;
+            s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vAround;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAround = position.xz;');
+            s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vAround;\nuniform float uSpin;')
+                .replace('#include <opaque_fragment>', `float pulse = pow(0.5 + 0.5 * cos(atan(vAround.x / 1.44, vAround.y / 1.06) - uSpin), 6.0);\noutgoingLight += vec3(pulse * ${k});\n#include <opaque_fragment>`);
+        };
+        m.customProgramCacheKey = () => 'orbit' + k;
+        m.onBeforeRender = () => { time.value = performance.now() / 1000 * 2.4 % (PI * 2); };
+        return m;
+    };
+    return { core: make({ color: base.clone().lerp(new THREE.Color(0xffffff), 0.35) }, '0.55'), halo: make({ color: base, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending }, '0.25') };
+}
 
 function glowTex() {
     const c = document.createElement('canvas');
@@ -830,6 +922,11 @@ export function buildCar(id, color, char = 1) {
     paint.userData.plain = !Array.isArray(color) && !METALS[color];
     const b = new Builder();
     const info = (MODELS[id] || MODELS[1])(b, paint, tail);
+    if (b.seat && b.seat.pose === 'sit') {                    // 두 손이 잡는 자리에 핸들을 단다
+        const { x, y, z, s } = b.seat, at = (u, v, w) => [x + u * s, y + v * s, z + w * s];
+        b.add(M.dark(), new THREE.TorusGeometry(0.2 * s, 0.03 * s, 8, 24), ...at(0, 0.2, 0.53), -0.5); b.ball(M.dark(), 0.055 * s, ...at(0, 0.19, 0.55));
+        b.bar(M.dark(), 0.02 * s, at(-0.2, 0.2, 0.53), at(0.2, 0.2, 0.53)); b.bar(M.dark(), 0.03 * s, at(0, 0.19, 0.55), at(0, 0, 0.9));
+    }
     b.build(chassis);
     if (b.seat) {
         const p = buildCharacter(char, b.seat.pose);
@@ -858,7 +955,7 @@ export function buildCar(id, color, char = 1) {
         chassis.add(g);
         return g;
     });
-    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(info.bike ? 2 : 3.4, info.hover ? 4.8 : 6), new THREE.MeshBasicMaterial({ map: glowTex(), transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 }));
+    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(...(info.shadow || [info.bike ? 2 : 3.4, info.hover ? 4.8 : 6])), new THREE.MeshBasicMaterial({ map: glowTex(), transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 }));
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.05;
     shadow.renderOrder = 1;
@@ -866,7 +963,7 @@ export function buildCar(id, color, char = 1) {
 
     const rearZ = info.wheels[1][1] * K, rearX = (info.wheels[1][0] || 0.05) * K;
     root.userData = {
-        id, chassis, wheels, front, flames, shadow, tail, bike: !!info.bike, hover: !!info.hover, rear: [[rearX, rearZ], [-rearX, rearZ]], flameAt: info.flame.map(f => f.map(v => v * K)), scale: K,
+        id, chassis, wheels, front, flames, shadow, tail, bike: !!info.bike, hover: !!info.hover, trail: info.fire ? [16, 8, 0].map(k => (info.fire >> k & 255) / 255) : null, rear: [[rearX, rearZ], [-rearX, rearZ]], flameAt: info.flame.map(f => f.map(v => v * K)), scale: K,
         roll: 0, pitch: 0, steer: 0,
         /* 매 프레임: 바퀴 회전·조향, 서스펜션 기울기, 브레이크등, 불꽃 */
         animate(dt, o) {
