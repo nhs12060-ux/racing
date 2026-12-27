@@ -14,13 +14,18 @@ const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).
 
 export class AiField {
     constructor(world, level, count, slots) {
-        const F = world.frames, n = F.length;
-        this.w = world; this.L = LEVELS[level]; this.F = F; this.n = n;
+        const F = world.frames, n = F.length, open = world.open;
+        this.w = world; this.L = LEVELS[level]; this.F = F; this.n = n; this.open = open; this.laps = world.cfg.laps;
         let len = 0;
-        F.forEach((f, i) => { const g = F[(i + 1) % n]; len += Math.hypot(g.x - f.x, g.z - f.z); });
-        this.len = len; this.ds = len / n;
+        F.forEach((f, i) => { if (open && i === n - 1) return; const g = F[(i + 1) % n]; len += Math.hypot(g.x - f.x, g.z - f.z); });
+        this.ds = len / (open ? n - 1 : n);
+        this.start = world.start;                                        // s = 0 인 프레임 (출발선)
+        this.len = open ? (world.finish - world.start) * this.ds : len;  // 한 바퀴, 또는 출발선에서 결승선까지
+        this.goal = this.laps * this.len;
+        this.end = open ? (n - 1 - world.start) * this.ds : Infinity;    // 도로가 끝나는 곳
+        this.idx = i => (open ? Math.max(0, Math.min(n - 1, i)) : ((i % n) + n) % n);
         const bend = (P, ds, closed) => { const ang = P.map(f => Math.atan2(f.tx, f.tz)), m = P.length; return ang.map((a, i) => wrap(ang[closed ? (i + 5) % m : Math.min(m - 1, i + 5)] - a) / (5 * ds)); };
-        this.curv = bend(F, this.ds, true);                              // + 왼쪽으로 굽음
+        this.curv = bend(F, this.ds, !open);                              // + 왼쪽으로 굽음
         // 달릴 수 있는 길: 0 = 본도로, 나머지 = 갈림길·지름길·점프대 길. {in: 들어가는 프레임, lat: 들어갈 때의 좌우 위치, adv: 본도로로 친 거리}
         const side = (f, x, z) => (x - f.x) * f.nx + (z - f.z) * f.nz;
         const near = (P, x, z, y) => { let b = 0, bd = 1e9; P.forEach((f, i) => { const d = (f.x - x) ** 2 + (f.z - z) ** 2 + ((f.y - y) * 5) ** 2; if (d < bd) { bd = d; b = i; } }); return { i: b, d: Math.sqrt(bd) }; };
@@ -61,7 +66,7 @@ export class AiField {
     }
     /* 지금 달리는 길에서의 (소수점 포함) 프레임 번호 */
     at(a) {
-        if (!a.road) return ((a.s / this.ds) % this.n + this.n) % this.n;
+        if (!a.road) return this.open ? Math.max(0, Math.min(this.n - 1.001, this.start + a.s / this.ds)) : ((a.s / this.ds) % this.n + this.n) % this.n;
         const R = this.routes[a.road], C = R.cum;
         let i = Math.min(R.n - 2, Math.max(0, Math.floor(a.u / R.ds)));
         while (i > 0 && C[i] > a.u) i--;
@@ -71,7 +76,7 @@ export class AiField {
     k(a, off = 0) {
         const R = this.routes[a.road], i = Math.floor(this.at(a)) + off;
         if (a.road && i >= R.n - 3) return this.curv[(R.out + Math.max(0, i - R.n + 1)) % this.n];
-        return a.road ? R.curv[i] : this.curv[i % this.n];
+        return a.road ? R.curv[i] : this.curv[this.idx(i)];
     }
     /* 앞으로 나아가며, 고른 갈림길 입구에서 길을 갈아타고 끝나면 본도로로 돌아온다 */
     advance(a, dt) {
@@ -119,12 +124,12 @@ export class AiField {
         const L = this.L, w = this.w;
         this.list.forEach(a => {
             if (elapsed < a.wait && !a.done) return;
-            const R = this.routes[a.road], F = R.frames, n = R.n, at = Math.floor(this.at(a)), ahead = i => (a.road ? i - at : (i - at + n) % n);
-            const k = this.k(a), half = Math.max(0.6, Math.min(F[at].w, F[a.road ? Math.min(n - 1, at + 5) : (at + 5) % n].w) - 4.5);
+            const R = this.routes[a.road], F = R.frames, n = R.n, at = Math.floor(this.at(a)), ahead = i => (a.road ? i - at : this.open ? (i < at ? n : i - at) : (i - at + n) % n);
+            const k = this.k(a), half = Math.max(0.6, Math.min(F[at].w, F[a.road ? Math.min(n - 1, at + 5) : this.idx(at + 5)].w) - 4.5);
             let kMax = 0;
             for (let j = 0; j <= 10; j += 2) kMax = Math.max(kMax, Math.abs(this.k(a, j)));
             let goal = a.top * L.mul * Math.max(L.minF, 1 - L.corner * kMax * 32 / Math.pow(w.grip, 0.4));
-            if (a.done) goal = 18;
+            if (a.done) goal = this.open ? Math.max(0, Math.min(40, (a.stop - a.s) * 0.9)) : 18;   // 끝이 있는 코스는 들어온 순서대로 줄지어 선다
             else {
                 a.tMis -= dt; a.tBoost -= dt; a.mis -= dt; a.boost -= dt;
                 if (a.tMis <= 0) { a.mis = rnd(0.7, 1.2); a.tMis = rnd(...L.mistake); }
@@ -179,7 +184,7 @@ export class AiField {
             a.drift = drifting;
             a.slip += ((drifting ? Math.sign(k) * Math.min(0.86, Math.abs(k) * 27.5) : -a.latV / Math.max(20, a.v) * 0.8) - a.slip) * Math.min(1, dt * 5);
             this.place(a, dt);
-            if (!a.done && a.s >= 3 * this.len) { a.done = true; a.time = Math.round((elapsed - (a.s - 3 * this.len) / a.v) * 1000); }
+            if (!a.done && a.s >= this.goal) { a.stop = this.end - 14 - this.list.filter(o => o.done).length * 9; a.done = true; a.time = Math.round((elapsed - (a.s - this.goal) / a.v) * 1000); }
         });
         this.bump();
     }

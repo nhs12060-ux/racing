@@ -1,6 +1,7 @@
 // 맵 목록: 기존 10개(크기 보정) + 새 맵 6개
 import { LAYOUTS, MAPS as BASE, tgBuild } from './tracks.js';
 import { REDESIGN, CIRCUITS, HAZARDS } from './circuits.js';
+import { TEMPLE } from './temple-map.js';
 
 /* 기존 맵: 일반 길을 12% 길게, 지름길은 폭을 좁게 */
 const K = 1.12;
@@ -114,15 +115,19 @@ Object.entries(META).forEach(([id, [desc, level, grip]]) => Object.assign(BASE[i
 BASE[3].weather = 'snow';
 BASE[4].dark = BASE[8].dark = true;
 
-export const MAPS = Object.assign({}, BASE, NEW, CIRCUITS);
+export const MAPS = Object.assign({}, BASE, NEW, CIRCUITS, TEMPLE);
 Object.entries(REDESIGN).forEach(([id, layout]) => { MAPS[id].layout = layout; });
 Object.entries(HAZARDS).forEach(([id, h]) => { MAPS[id].hazards = h; });
-export const MAP_IDS = [11, 1, 12, 14, 2, 5, 4, 7, 8, 9, 10, 3, 6, 13, 15, 16, 17, 18];   // 쉬운 순서
+// 바퀴 수: 한 바퀴가 3,300 이 넘는 긴 맵은 2바퀴, 출발과 도착이 다른 코스는 한 번, 나머지는 3바퀴
+export const LONG = [3, 6, 10, 17, 18];
+Object.entries(MAPS).forEach(([id, m]) => { m.laps = m.layout.open ? 1 : LONG.includes(+id) ? 2 : 3; });
+export const lapText = id => (MAPS[id].layout.open ? '한 번 완주' : MAPS[id].laps + '바퀴');
+export const MAP_IDS = [11, 1, 12, 14, 2, 5, 4, 7, 8, 9, 10, 3, 6, 13, 15, 19, 16, 17, 18];   // 쉬운 순서
 
 /* 지도에 그릴 모양: 본도로와 지름길 */
 const shapes = {};
 export function trackShape(id) {
     if (shapes[id]) return shapes[id];
     const roads = tgBuild(MAPS[id].layout, 17).roads, pts = R => R.frames.map(f => [f.x, f.z, f.y]);
-    return (shapes[id] = { main: pts(roads[0]), forks: roads.slice(1).map(R => ({ kind: R.kind, pts: pts(R) })) });
+    return (shapes[id] = { open: !roads[0].closed, finish: roads[0].finish, start: roads[0].start, main: pts(roads[0]), forks: roads.slice(1).map(R => ({ kind: R.kind, pts: pts(R) })) });
 }

@@ -54,7 +54,7 @@ export const CIRCUITS = {
             cables: [{ at: [-60, -160, 33], len: 26 }],
             pads: [[-120, -340, 0], [330, -60, 5], [280, 90, 17], [120, -120, 31], [-205, 160, 13], [30, 300, 4], [-300, 405, 0], [-430, -130, 1]]
         },
-        hazards: ['spinner', 'slider', 'hammer', 'slider'],
+        hazards: ['slider', 'hammer', 'slider'],
         skyTop: 0x040520, sky: 0x18246e, horizon: 0xb4559f, fogColor: 0x34307c, ground: 0x12122f, groundDot: 0x272862,
         road: 0x18204c, rail: 0x3a4a92, neon: [0xff3df0, 0x2fd8ff], glow: true, dark: true, stars: true, city: { n: 90, islands: 7, lasers: 6, meteors: 40 },
         sunColor: 0xb8c6ff, sun: 'rgba(255,170,230,1)', fog: 0.0016,
@@ -95,4 +95,4 @@ export const CIRCUITS = {
 };
 
 /* 맵별 움직이는 장애물. 위치는 긴 직선에서 자동으로 고른다 */
-export const HAZARDS = { 4: ['spinner'], 5: ['hammer'], 6: ['slider'], 7: ['spinner', 'slider'], 8: ['slider'], 9: ['hammer'], 10: ['slider', 'spinner'], 13: ['hammer', 'slider'], 15: ['spinner', 'slider'], 16: ['slider', 'slider'] };
+export const HAZARDS = { 5: ['hammer'], 6: ['slider'], 7: ['slider'], 8: ['slider'], 9: ['hammer'], 10: ['slider'], 13: ['hammer', 'slider'], 15: ['slider'], 16: ['slider', 'slider'] };

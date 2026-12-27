@@ -292,3 +292,4 @@ fieldset { border: 0; padding: 0; min-width: 0; } fieldset:disabled { opacity: .
 .mix-row b { flex: 1; min-width: 2.5rem; height: 2.5rem; border-radius: .7rem; border: 2px solid #5b74a8; }
 .mix .note { margin-bottom: .7rem; }
 .paints.small { margin: 0; } .paints.small button { width: 2.4rem; height: 2.4rem; } .paints.small button:disabled { opacity: .4; }
+.mapc small { display: block; font-size: .8rem; font-weight: 800; color: #1f6bff; margin-bottom: .3rem; }

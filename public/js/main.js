@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { store, settings, saveSettings } from './store.js';
 import { backend } from './backend.js';
-import { MAPS, MAP_IDS, trackShape } from './maps.js';
+import { MAPS, MAP_IDS, trackShape, lapText } from './maps.js';
 import { CARS, CAR_IDS, PAINTS, PIGMENTS, MIX_MAX, MIX_PRICE, UPGRADES, STAT_LABELS, carRadar, carScore, upCost, paintColor, paintInfo, mixId, setCarEnv } from './cars.js';
 import { CHARS, CHAR_IDS, setCharEnv } from './characters.js';
 import { setWorldEnv } from './world.js';
@@ -108,7 +108,7 @@ function close() {
 }
 const render = () => VIEWS[panel] && VIEWS[panel]();
 const thumbs = () => body.querySelectorAll('canvas[data-map]').forEach(c => mapThumb(c, c.dataset.map));
-const mapCard = (id, on) => `<button class="mapc ${on ? 'on' : ''}" data-act="map:${id}"><canvas width="320" height="180" data-map="${id}"></canvas><div><b>${MAPS[id].name}</b><p>${MAPS[id].desc}</p>${trackShape(id).forks.length ? `<u><i></i>지름길 ${trackShape(id).forks.length}곳</u>` : ''}<span><i class="stars">${'★'.repeat(MAPS[id].level)}${'☆'.repeat(5 - MAPS[id].level)}</i><em>${fmt(backend.profile.records[id])}</em></span></div></button>`;
+const mapCard = (id, on) => `<button class="mapc ${on ? 'on' : ''}" data-act="map:${id}"><canvas width="320" height="180" data-map="${id}"></canvas><div><b>${MAPS[id].name}</b><p>${MAPS[id].desc}</p>${trackShape(id).forks.length ? `<u><i></i>지름길 ${trackShape(id).forks.length}곳</u>` : ''}<small>${lapText(id)}</small><span><i class="stars">${'★'.repeat(MAPS[id].level)}${'☆'.repeat(5 - MAPS[id].level)}</i><em>${fmt(backend.profile.records[id])}</em></span></div></button>`;
 
 const VIEWS = {
     play() {
@@ -353,7 +353,7 @@ function start(opt) {
     $('panel').classList.add('hide');
     $('home').classList.add('hide');
     $('result').classList.add('hide');
-    $('loading').innerHTML = `<div class="spin"></div><p>${MAPS[opt.map].name}<br><small>${MAPS[opt.map].desc}</small></p>`;
+    $('loading').innerHTML = `<div class="spin"></div><p>${MAPS[opt.map].name}<br><small>${MAPS[opt.map].desc} · ${lapText(opt.map)}</small></p>`;
     $('loading').classList.remove('hide');
     panel = '';
     const p = backend.profile;
@@ -408,7 +408,7 @@ async function finished(r, time) {
     const saving = backend.submitRecord(map, time, p.car).then(() => (backend.mode === 'firebase' ? '온라인에 저장됨' : '이 기기에 저장됨'), e => e.userMessage || '저장하지 못했습니다');
     backend.save();
     $('r-body').innerHTML = `<p class="res-place">${MAPS[map].name}</p><p class="res-title">${r.mode === 'solo' ? (record ? '신기록!' : '완주!') : place === 1 ? '우승!' : place + '위 완주'}</p>
-        <p class="res-time">${fmt(time)}</p><p class="res-place">${record ? '내 최고 기록을 갈아치웠습니다' : '내 최고 기록 ' + fmt(prev)} · 베스트 랩 ${fmt(r.bestLap)}</p>
+        <p class="res-time">${fmt(time)}</p><p class="res-place">${record ? '내 최고 기록을 갈아치웠습니다' : '내 최고 기록 ' + fmt(prev)}${r.laps > 1 ? ' · 베스트 랩 ' + fmt(r.bestLap) : ''}</p>
         <div class="res-coin"><span class="chip"><i class="fa-solid fa-coins"></i>+${coin}</span>${trophy ? `<span class="chip"><i class="fa-solid fa-trophy"></i>+${trophy}</span>` : ''}</div>
         ${r.mode === 'solo' ? '' : '<ol class="rows" id="r-list"></ol>'}<p class="note" id="r-save" style="text-align:center;margin-top:.7rem">저장 중…</p>
         <div class="btns"><button class="act ghost" id="r-home">${r.mode === 'multi' ? '방으로' : '메인으로'}</button>${r.mode === 'multi' ? '' : '<button class="act" id="r-again">다시 하기</button>'}</div>`;

@@ -8,7 +8,6 @@ import { AiField } from './ai.js';
 import { readInput, clearInput, isMobile } from './input.js';
 import { SFX } from './audio.js';
 
-export const LAPS = 3;
 const LAUNCH = 0.7;          // 출발 전 이 시간(초) 안에 가속을 누르면 스타트 부스터
 const $ = id => document.getElementById(id);
 export const fmt = ms => {
@@ -48,6 +47,7 @@ export class Race {
     constructor(opt) {
         Object.assign(this, opt);
         this.cfg = MAPS[opt.map];
+        this.laps = this.cfg.laps;
         this.scene = new THREE.Scene();
         this.world = createWorld(opt.map, this.scene);
         this.camera = new THREE.PerspectiveCamera(62, 1, 0.5, 2600);
@@ -75,7 +75,7 @@ export class Race {
 
         this.state = 'countdown';
         this.elapsed = 0; this.count = 3.6; this.lastLabel = ''; this.paused = false;
-        this.lap = 1; this.next = 1; this.mid = false; this.ready = false; this.sPrev = null;
+        this.lap = 1; this.next = this.world.start + 1; this.mid = false; this.ready = false; this.sPrev = null;
         this.finishTime = null; this.wrong = 0; this.lapStart = 0; this.bestLap = null;
         this.camYaw = this.kart.yaw; this.shake = 0; this.fxT = 0; this.syncT = 0; this.hudT = 0;
         if (this.mode === 'multi') { this.raceNo = this.room.meta.race; this.startsAt = this.room.meta.startsAt; this.syncRemotes(true); }
@@ -83,6 +83,7 @@ export class Race {
         this.buildMinimap();
         clearInput();
         $('hud-map').textContent = this.cfg.name;
+        $('hud-lap').previousElementSibling.textContent = this.world.open ? '진행' : '랩';
         $('hud-best').textContent = fmt(this.best);
         $('count').className = 'show';
         $('hud-board').classList.toggle('hide', this.mode === 'solo');
@@ -176,10 +177,11 @@ export class Race {
     }
 
     autopilot() {
-        const k = this.kart, q = k.q, f = q ? q.R.frames[q.i] : this.world.frames[0];
+        const k = this.kart, q = k.q, W = this.world, left = W.open && q ? (W.frames.length - 1 - q.i) * 5.2 - 8 : 1e9, top = Math.max(0, Math.min(23, left * 0.5));   // 끝이 있는 코스는 끝에서 멈춘다
+        const f = q ? q.R.frames[q.i] : this.world.frames[0];
         const inward = q ? wrap(Math.atan2(q.cx - k.x, q.cz - k.z) - k.yaw) : 0;
         const to = wrap(Math.atan2(f.tx, f.tz) - k.yaw) + (q && q.excess > -6 ? Math.sign(inward) * 0.4 : 0);
-        return { steer: Math.max(-1, Math.min(1, to * 2.5)), gas: k.s < 22, brake: k.s > 40 };
+        return { steer: Math.max(-1, Math.min(1, to * 2.5)), gas: k.s < top - 1, brake: k.s > top + 18 || (top < 8 && k.s > 3) };
     }
 
     hitOthers() {
@@ -236,7 +238,7 @@ export class Race {
         const q = W.query(from.x, from.z, from.y), main = W.roads[0], n = main.n;
         let R = q.R, i = q.i - 3;
         if (R !== main && i < 0) { i += R.a; R = main; }                                          // 갈림길 입구면 본도로로
-        const at = () => R.frames[R === main ? (i + n * 2) % n : Math.max(0, i)];
+        const at = () => R.frames[R === main && main.closed ? (i + n * 2) % n : Math.max(0, i)];
         for (let j = 0; j < 8 && W.query(at().x, at().z, at().y).y - at().y > 0.6; j++) i--;     // 점프대 위는 피한다
         const f = at();
         k.safe = { x: f.x, y: f.y + 0.06, z: f.z, angle: Math.atan2(f.tx, f.tz) };
@@ -248,13 +250,13 @@ export class Race {
 
     /* 진행도·역주행·랩 */
     progress(dt, bx, bz) {
-        const k = this.kart, F = this.world.frames, n = F.length, q = k.q;
+        const k = this.kart, W = this.world, F = W.frames, n = F.length, q = k.q;
         if (q && !q.off) {
             const pr = ((Math.round(q.R.frames[q.i].map) % n) + n) % n;
             if ((pr - this.next + n) % n < 30) {
                 this.next = (pr + 1) % n;
                 if (pr > n * 0.4 && pr < n * 0.8) this.mid = true;
-                if (this.mid && pr >= n - 30) this.ready = true;
+                if (this.mid && pr >= (W.open ? W.finish : n) - 30) this.ready = true;
                 const g = this.world.gates[this.gate || 0];               // 체크포인트 관문
                 if (g !== undefined && pr >= g && pr < g + 40) { this.gate = (this.gate || 0) + 1; SFX.check(this.gate); }
             }
@@ -263,19 +265,20 @@ export class Race {
             this.wrong = back ? this.wrong + dt : 0;
             $('wrong').classList.toggle('hide', this.wrong < 0.8);
         }
-        const f0 = F[0], along = (x, z) => (x - f0.x) * f0.tx + (z - f0.z) * f0.tz;
+        const f0 = F[W.finish], along                                     // 결승선 (순환 코스는 출발선과 같은 자리)
+             = (x, z) => (x - f0.x) * f0.tx + (z - f0.z) * f0.tz;
         const a = along(bx, bz), b = along(k.x, k.z), lat = Math.abs((k.x - f0.x) * f0.nx + (k.z - f0.z) * f0.nz);
         if (!this.ready || !(a < 0 && b >= 0) || lat > this.world.width + 4 || Math.abs(k.y - f0.y) > 8) return;
         const t = (this.elapsed - dt * (b / ((b - a) || 1))) * 1000;      // 프레임 사이 통과 시각을 보간
         this.ready = this.mid = false;
         this.gate = 0;
-        this.next = 1;
+        if (!W.open) this.next = 1;
         const lapTime = t - this.lapStart;
         this.lapStart = t;
         this.bestLap = this.bestLap === null ? lapTime : Math.min(this.bestLap, lapTime);
         this.lap++;
-        if (this.lap > LAPS) this.finish(Math.round(t));
-        else if (this.lap === LAPS) { SFX.finalLap(); this.toast(`마지막 바퀴! (${fmt(lapTime)})`); }
+        if (this.lap > this.laps) this.finish(Math.round(t));
+        else if (this.lap === this.laps) { SFX.finalLap(); this.toast(`마지막 바퀴! (${fmt(lapTime)})`); }
         else { SFX.lap(); this.toast(`${this.lap - 1}바퀴 ${fmt(lapTime)}`); }
     }
     finish(t) {
@@ -287,15 +290,18 @@ export class Race {
         this.onFinish(t);
     }
     playerS() {
-        const n = this.world.frames.length, L = this.ai ? this.ai.len : 1;
-        if (this.state === 'finished') return 3 * L;
-        // 출발선 뒤(인덱스가 끝쪽)에 있는 첫 순간을 0으로 처리
-        return ((this.lap - 1) + Math.max(0, this.next - 1) / n) * L;
+        return this.prog() * (this.ai ? this.ai.len : 1);
+    }
+    /* 달린 양(바퀴 단위). 출발선 뒤에 있는 첫 순간은 0. 끝이 있는 코스는 출발선 0 → 결승선 1 */
+    prog() {
+        const W = this.world, span = W.open ? W.finish - W.start : W.frames.length;
+        if (this.state === 'finished') return this.laps;
+        return this.lap - 1 + Math.max(0, Math.min(1, (this.next - 1 - W.start) / span));
     }
 
     /* 순위표 (가장 앞선 순) */
     standings() {
-        const list = [{ name: this.me.name, me: true, time: this.finishTime, prog: this.state === 'finished' ? LAPS : this.lap - 1 + Math.max(0, this.next - 1) / this.world.frames.length }];
+        const list = [{ name: this.me.name, me: true, time: this.finishTime, prog: this.prog() }];
         if (this.ai) this.ai.list.forEach(a => list.push({ name: a.name, time: a.done ? a.time : null, prog: Math.max(0, a.s / this.ai.len) }));
         this.remotes.forEach(r => list.push({ name: r.name, time: r.done ? r.time : null, prog: r.p ? r.p.g : 0, left: r.left }));
         return list.sort((a, b) => (a.time != null && b.time != null ? a.time - b.time : a.time != null ? -1 : b.time != null ? 1 : b.prog - a.prog));
@@ -362,7 +368,7 @@ export class Race {
         const k = this.kart, r = (v, n = 100) => Math.round(v * n) / n;
         this.room.sync({
             n: this.raceNo, t: Math.round(this.now()), x: r(k.x), y: r(k.y), z: r(k.z), w: r(wrap(k.yaw), 1000), d: r(wrap(k.dir), 1000), s: r(k.s, 10),
-            g: r(this.state === 'finished' ? LAPS : this.lap - 1 + Math.max(0, this.next - 1) / this.world.frames.length, 1000), f: (k.drifting ? 1 : 0) | (k.boostT > 0 ? 2 : 0) | (this.braking ? 4 : 0)
+            g: r(this.prog(), 1000), f: (k.drifting ? 1 : 0) | (k.boostT > 0 ? 2 : 0) | (this.braking ? 4 : 0)
         });
     }
 
@@ -460,7 +466,8 @@ export class Race {
         const k = this.kart;
         if (++this.hudT % 2 && !force) return;
         $('hud-time').textContent = fmt((this.finishTime ?? this.elapsed * 1000));
-        $('hud-lap').textContent = `${Math.min(this.lap, LAPS)}/${LAPS}`;
+        const open = this.world.open, pct = g => Math.min(100, Math.floor(g * 100)) + '%';
+        $('hud-lap').textContent = open ? pct(this.prog()) : `${Math.min(this.lap, this.laps)}/${this.laps}`;
         const kmh = Math.round(Math.abs(k.s) * KMH);
         $('hud-speed').textContent = kmh;
         $('dial').style.setProperty('--v', Math.min(1, kmh / 240));
@@ -480,7 +487,7 @@ export class Race {
         if (this.mode !== 'solo' && (force || this.hudT % 20 === 0)) {
             const st = this.standings(), me = st.findIndex(p => p.me) + 1;
             $('hud-rank').innerHTML = `${me}<small>/${st.length}</small>`;
-            $('hud-list').innerHTML = st.map((p, i) => `<li class="${p.me ? 'me' : ''}"><i>${i + 1}</i><span>${esc(p.name)}</span><em>${p.time != null ? '완주' : Math.min(LAPS, Math.floor(p.prog) + 1) + '랩'}</em></li>`).join('');
+            $('hud-list').innerHTML = st.map((p, i) => `<li class="${p.me ? 'me' : ''}"><i>${i + 1}</i><span>${esc(p.name)}</span><em>${p.time != null ? '완주' : open ? pct(p.prog) : Math.min(this.laps, Math.floor(p.prog) + 1) + '랩'}</em></li>`).join('');
         }
     }
 
@@ -504,24 +511,26 @@ export function drawTrack(g, shape, w, h, pad, color, width) {
     all.forEach(p => { a = Math.min(a, p[0]); b = Math.max(b, p[0]); c = Math.min(c, p[1]); d = Math.max(d, p[1]); });
     const s = Math.min((w - pad * 2) / (b - a), (h - pad * 2) / (d - c)), ox = (w - (b - a) * s) / 2, oz = (h - (d - c) * s) / 2;
     const to = (x, z) => [w - (ox + (x - a) * s), h - (oz + (z - c) * s)];
-    const path = (P, closed) => { g.beginPath(); P.forEach((p, i) => { const q = to(p[0], p[1]); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); }); if (closed) g.closePath(); };
+    const loop = !shape.open, path = (P, closed) => { g.beginPath(); P.forEach((p, i) => { const q = to(p[0], p[1]); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); }); if (closed) g.closePath(); };
     const stroke = (col, lw) => { g.strokeStyle = col; g.lineWidth = lw; g.stroke(); };
     g.save();
     g.lineJoin = g.lineCap = 'round';
-    path(pts, true); stroke('rgba(12,6,34,.65)', width * 1.9); stroke(color, width);
+    path(pts, loop); stroke('rgba(12,6,34,.65)', width * 1.9); stroke(color, width);
     // 입체 교차: 위층 구간만 테두리를 다시 둘러 위로 지나가는 것처럼 보이게
     for (let i = 0; i < n; i += 2) {
         const p = pts[i];
-        if (!pts.some((q, j) => Math.min(Math.abs(j - i), n - Math.abs(j - i)) > 12 && p[2] - q[2] > 7 && Math.hypot(q[0] - p[0], q[1] - p[1]) < 14)) continue;
-        const seg = [-3, -2, -1, 0, 1, 2, 3].map(k => pts[(i + k + n) % n]);
+        if (!pts.some((q, j) => Math.min(Math.abs(j - i), loop ? n - Math.abs(j - i) : 1e9) > 12 && p[2] - q[2] > 7 && Math.hypot(q[0] - p[0], q[1] - p[1]) < 14)) continue;
+        const seg = [-3, -2, -1, 0, 1, 2, 3].map(k => pts[loop ? (i + k + n) % n : Math.max(0, Math.min(n - 1, i + k))]);
         g.lineCap = 'butt'; path(seg); stroke('rgba(12,6,34,.8)', width * 1.9); g.lineCap = 'round'; path(seg); stroke(color, width);
     }
     shape.forks.forEach(f => {
         path(f.pts); stroke('rgba(12,6,34,.75)', width * 1.25);
         g.setLineDash([width * 0.9, width * 0.95]); path(f.pts); stroke(CUT_COLOR, width * 0.62); g.setLineDash([]);
     });
-    const q = to(pts[0][0], pts[0][1]);
+    // 출발선은 빨간 점, 따로 있는 결승선은 체크무늬 네모
+    const mark = i => to(pts[i][0], pts[i][1]), q = mark(shape.start);
     g.beginPath(); g.arc(q[0], q[1], width * 0.95, 0, 7); g.fillStyle = '#ff4d6d'; g.fill();
+    if (shape.open) { const e = mark(shape.finish), c = width * 0.62; [0, 1, 2, 3, 4, 5, 6, 7, 8].forEach(k => { g.fillStyle = k % 2 ? '#fff' : '#16122e'; g.fillRect(e[0] + (k % 3 - 1.5) * c, e[1] + (Math.floor(k / 3) - 1.5) * c, c, c); }); }
     g.restore();
     return to;
 }

@@ -123,9 +123,10 @@ function tgKeys(dense, closed, n) {
 }
 /* 커브 안쪽을 낮추는 뱅크. 갈림길·점프대·출발선 근처는 평평하게 둔다 */
 function tgBank(roads, layout) {
-    const R = roads[0], F = R.frames, n = R.n, flat = new Uint8Array(n), idx = i => (i % n + n) % n;
+    const R = roads[0], F = R.frames, n = R.n, flat = new Uint8Array(n), idx = i => (R.closed ? (i % n + n) % n : Math.max(0, Math.min(n - 1, i)));
     const mark = (i, r) => { for (let k = -r; k <= r; k++) flat[idx(i + k)] = 1; };
-    mark(0, 7);
+    mark(R.start, 7);
+    if (!R.closed) { mark(0, 3); mark(R.finish, 7); mark(n - 1, 3); }
     R.ramps.forEach(r => { for (let k = -3; k <= r.len + 14; k++) flat[idx(r.a + k)] = 1; });
     (layout.smallRamps || []).forEach(s => { mark(tgNearest(F, s.at[0], s.at[1]), 7); mark(tgNearest(F, s.aim[0], s.aim[1]), 5); });
     roads.slice(1).forEach(B => B.frames.forEach(g => F.forEach((f, i) => { if (Math.abs(f.y - g.y) < 6 && (f.x - g.x) ** 2 + (f.z - g.z) ** 2 < (f.w + g.w + 4) ** 2) flat[i] = 1; })));
@@ -138,12 +139,13 @@ function tgBank(roads, layout) {
     F.forEach((f, i) => { f.b = b[i] * tgSmooth(near[i]); const up = Math.abs(f.b) * f.w; f.y += up; f.by += up; });
 }
 
-/* layout → 도로 목록(roads[0] = 메인 순환 도로, 나머지 = 분기/지름길) */
+/* layout → 도로 목록(roads[0] = 본도로, 나머지 = 분기/지름길).
+   open: true 면 이어지지 않는 코스. path 는 출발선 조금 뒤에서 시작해 결승선을 지나서 끝나고, start·finish 에 두 선의 좌표를 따로 적는다 */
 export function tgBuild(layout, defW) {
-    const W = layout.W || defW;
+    const W = layout.W || defW, closed = !layout.open;
     let dense;
     const K = layout.scale || 1;
-    if (layout.path) dense = tgFillet(layout.path.map(p => [p[0] * K, p[1] * K, (p[2] || 0) * K]), true, 3);
+    if (layout.path) dense = tgFillet(layout.path.map(p => [p[0] * K, p[1] * K, (p[2] || 0) * K]), closed, 3);
     else if (layout.fn) {
         dense = [];
         for (let k = 0; k < 900; k++) {
@@ -153,15 +155,16 @@ export function tgBuild(layout, defW) {
     } else {
         dense = tgFillet(layout.verts, true, 3);
     }
-    const pts = tgResample(dense, true, TRACK_SPACING);
+    const pts = tgResample(dense, closed, TRACK_SPACING);
     const n = pts.length;
-    const main = { id: 0, kind: 'main', closed: true, w: W, n, frames: tgFrames(pts, true), ramps: [] };
+    const main = { id: 0, kind: 'main', closed, w: W, n, frames: tgFrames(pts, closed), ramps: [], start: 0, finish: 0 };
 
     main.frames.forEach(f => { f.w = W; });
     if (layout.path) {
-        const at = tgKeys(dense, true, n);
-        const h = tgProfile(at.map((i, q) => ({ i, v: layout.path[q][3] || 0 })), n, true), w = tgProfile(at.map((i, q) => ({ i, v: layout.path[q][4] || W })), n, true);
+        const at = tgKeys(dense, closed, n);
+        const h = tgProfile(at.map((i, q) => ({ i, v: layout.path[q][3] || 0 })), n, closed), w = tgProfile(at.map((i, q) => ({ i, v: layout.path[q][4] || W })), n, closed);
         main.frames.forEach((f, i) => { f.y = f.by = h[i]; f.w = w[i]; });
+        if (!closed) ['start', 'finish'].forEach(k => { main[k] = tgNearest(main.frames, layout[k][0] * K, layout[k][1] * K, layout[k][2]); });
     }
     // 언덕 (위치 키 → 부드럽게 보간)
     if (layout.hkeys && layout.hkeys.length) {

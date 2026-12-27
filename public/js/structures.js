@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeParts, P, canvasTex } from './world.js';
 import { tgNearest } from './tracks.js';
+import { templeArch, buildTemple } from './temple.js';
 
 const PI = Math.PI, V = (x, y, z) => new THREE.Vector3(x, y, z);
 const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
@@ -79,7 +80,7 @@ export function buildTerrain(scene, cfg, roads) {
 }
 
 /* ───────── 그림판 ───────── */
-function board(text, bg, fg, sub, w = 512, h = 192) {
+export function board(text, bg, fg, sub, w = 512, h = 192) {
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const g = c.getContext('2d', { willReadFrequently: true }), gr = g.createLinearGradient(0, 0, w, h);
     gr.addColorStop(0, bg[0]); gr.addColorStop(1, bg[1]); g.fillStyle = gr; g.fillRect(0, 0, w, h);
@@ -106,7 +107,7 @@ function windows(a, b, rnd) {
 /* 한 맵의 구조물 전체. ctx: {scene, cfg, id, roads, ground, clear(x,z), env, lod} → {update, hazards, gates, colliders} */
 export function buildStructures(ctx) {
     const { scene, cfg, roads, ground, clear, env, lod } = ctx, main = roads[0], F = main.frames, n = main.n, K = cfg.layout.scale || 1;
-    const at = i => F[((Math.round(i) % n) + n) % n], idx = i => ((Math.round(i) % n) + n) % n;
+    const open = !main.closed, idx = i => (open ? Math.max(0, Math.min(n - 1, Math.round(i))) : ((Math.round(i) % n) + n) % n), at = i => F[idx(i)], temple = cfg.temple;
     const rnd = seeded(ctx.id + 3), neon = cfg.neon || (cfg.glow ? [cfg.palette[0], cfg.palette[1]] : null), night = !!cfg.dark;
     const std = (color, rough = 0.6, metal = 0, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, envMap: env, envMapIntensity: metal ? 1 : 0.35, ...extra });
     const steel = std(cfg.glow ? 0x59639a : 0xb7c0cd, 0.32, 0.85), concrete = std(cfg.glow ? 0x39406e : 0xb9bcc4, 0.85), glowMat = c => new THREE.MeshBasicMaterial({ color: c });
@@ -116,7 +117,9 @@ export function buildStructures(ctx) {
 
     // 쓸 수 있는 직선 구간 찾기
     const busy = new Uint8Array(n), mark = (i, a, b) => { for (let k = -a; k <= b; k++) busy[idx(i + k)] = 1; };
-    mark(0, 14, 34);
+    mark(main.start, 14, 34);
+    if (open) mark(main.finish, 24, n);
+    main.tunnelRuns = (cfg.layout.tunnels || []).map(t => [tgNearest(F, t.at[0] * K, t.at[1] * K, t.at[2]), t.len]);
     main.ramps.forEach(r => mark(r.a, 10, r.len + 22));
     ctx.pads.forEach(p => mark(tgNearest(F, p.x, p.z, p.y), 6, 14));
     ctx.wedges.forEach(w => mark(tgNearest(F, w.x, w.z), 14, 30));
@@ -126,19 +129,19 @@ export function buildStructures(ctx) {
 
     /* 터널 */
     (cfg.layout.tunnels || []).forEach(t => {
-        const s = tgNearest(F, t.at[0] * K, t.at[1] * K, t.at[2]), run = Array.from({ length: t.len + 1 }, (_, k) => at(s + k)), M = 14, rock = t.kind === 'rock';
+        const s = tgNearest(F, t.at[0] * K, t.at[1] * K, t.at[2]), run = Array.from({ length: t.len + 1 }, (_, k) => at(s + k)), M = 14, rock = t.kind === 'rock', wall = t.kind === 'castle';
         const arch = (w, h, wob) => (f, i) => Array.from({ length: M + 1 }, (_, k) => { const a = PI * k / M, j = wob ? 1 + wob * Math.sin(k * 2.7 + i * 1.9) : 1; return [Math.cos(a) * (f.w + w) * j, Math.pow(Math.sin(a), 0.55) * h * j - (k % M ? 0 : 1.5)]; });
-        const cIn = rock ? 0x6b5648 : 0x232a5e, cOut = rock ? (cfg.rock || 0x8d6f58) : 0x3a4592;
-        const inner = new THREE.Mesh(sweep(run, arch(1.4, 11.5, rock ? 0.015 : 0), (k, i) => (i % 4 === 0 && !rock ? 0x3c489c : cIn)), std(0xffffff, 0.7, rock ? 0 : 0.3, { vertexColors: true, side: THREE.DoubleSide }));
+        const cIn = wall ? 0xc9cce0 : rock ? 0x6b5648 : 0x232a5e, cOut = wall ? 0xf1eee9 : rock ? (cfg.rock || 0x8d6f58) : 0x3a4592;
+        const inner = new THREE.Mesh(sweep(run, arch(1.4, 11.5, rock ? 0.015 : 0), (k, i) => (i % 4 === 0 && !rock ? (wall ? 0xb3b9d6 : 0x3c489c) : cIn)), std(0xffffff, 0.7, rock || wall ? 0 : 0.3, { vertexColors: true, side: THREE.DoubleSide }));
         const outer = new THREE.Mesh(sweep(run, arch(rock ? 7 : 3.2, rock ? 18 : 14, rock ? 0.09 : 0), () => cOut), std(0xffffff, 0.85, 0, { vertexColors: true, side: THREE.DoubleSide, flatShading: rock }));
         inner.receiveShadow = true; outer.castShadow = true;
         scene.add(inner, outer);
         [run[0], run[t.len]].forEach((f, e) => {                                  // 입구 테두리
             const A = arch(1.3, 11.4)(f, 0), B = arch(rock ? 7.6 : 4, rock ? 19.5 : 15.4)(f, 0), s2 = new THREE.Shape(A.map(p => new THREE.Vector2(p[0], p[1])).concat(B.reverse().map(p => new THREE.Vector2(p[0], p[1]))));
             const g = new THREE.ExtrudeGeometry(s2, { depth: 1.6, bevelEnabled: true, bevelSize: 0.25, bevelThickness: 0.25, bevelSegments: 2 }); g.translate(0, 0, -0.8);
-            place(new THREE.Mesh(g, rock ? std(0xa99a88, 0.9) : std(0x4a57b0, 0.35, 0.6)), f, 0, 0, PI).castShadow = true;
+            place(new THREE.Mesh(g, wall ? std(0xf6f3ee, 0.6) : rock ? std(0xa99a88, 0.9) : std(0x4a57b0, 0.35, 0.6)), f, 0, 0, PI).castShadow = true;
             const ring = new THREE.CatmullRomCurve3(arch(1.2, 11.2)(f, 0).map(p => V(p[0], Math.max(0.2, p[1]), 0)));
-            place(new THREE.Mesh(new THREE.TubeGeometry(ring, 40, 0.2, 6), glowMat(neon ? neon[e] : 0xffc44d)), f, 0, 0, PI + (e ? 0 : 0)).translateZ(e ? -1.1 : 1.1);
+            place(new THREE.Mesh(new THREE.TubeGeometry(ring, 40, 0.2, 6), glowMat(neon ? neon[e] : wall ? 0x7fe0ff : 0xffc44d)), f, 0, 0, PI + (e ? 0 : 0)).translateZ(e ? -1.1 : 1.1);
         });
         for (let k = 1; k < t.len; k += 2) [-1, 1].forEach(q => { const f = run[k], a = edge(f, q * f.w * 0.62, 10), b = edge(run[k + 1], q * run[k + 1].w * 0.62, 10); beam(a, b, 0.2, neon ? (q > 0 ? 2 : 1) : 3); });
     });
@@ -164,10 +167,12 @@ export function buildStructures(ctx) {
 
     /* 체크포인트 관문 */
     const gates = [0.25, 0.5, 0.75].map((q, k) => {
-        let i = Math.round(q * n);
+        let i = Math.round(open ? main.start + q * (main.finish - main.start) : q * n);
         for (let d = 0; d < 40; d++) { if (!busy[idx(i + d)] && bend(i + d) < 0.2) { i += d; break; } if (!busy[idx(i - d)] && bend(i - d) < 0.2) { i -= d; break; } }
         i = idx(i); mark(i, 5, 5);
-        const f = F[i], w = f.w + 1.9, g = new THREE.Group(), col = neon ? neon[k % 2] : [0x22c55e, 0xfacc15, 0xf97316][k];
+        const f = F[i];
+        if (temple) { place(templeArch(f.w, env), f, 0, 0, PI); return i; }
+        const w = f.w + 1.9, g = new THREE.Group(), col = neon ? neon[k % 2] : [0x22c55e, 0xfacc15, 0xf97316][k];
         const s = new THREE.Shape([[-w - 1.6, -1], [-w - 1, 9], [-w + 2.6, 12.4], [w - 2.6, 12.4], [w + 1, 9], [w + 1.6, -1], [w, -1], [w - 0.4, 8.2], [w - 3, 10.6], [-w + 3, 10.6], [-w + 0.4, 8.2], [-w, -1]].map(p => new THREE.Vector2(p[0], p[1])));
         const body = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: 1.8, bevelEnabled: true, bevelSize: 0.22, bevelThickness: 0.22, bevelSegments: 2 }), std(cfg.glow ? 0x2b3270 : 0xe9edf5, 0.35, 0.35));
         body.position.z = -0.9; body.castShadow = true; g.add(body);
@@ -183,7 +188,7 @@ export function buildStructures(ctx) {
     /* 관중석 (출발 직선 옆) */
     const standGeo = (() => { const parts = []; for (let r = 0; r < 6; r++) parts.push(P(new THREE.BoxGeometry(26, 1.3 + r * 1.3, 2.4), 0, (1.3 + r * 1.3) / 2, -r * 2.4, { color: r % 2 ? 0xc9d2e4 : 0xe8edf7 })); [-12, -4, 4, 12].forEach(x => parts.push(P(new THREE.CylinderGeometry(0.28, 0.28, 15, 8), x, 7.5, -13.6, { color: 0x8a94ab }), P(new THREE.BoxGeometry(0.35, 0.35, 17), x, 14.6, -6, { color: 0x8a94ab, rx: -0.12 }))); parts.push(P(new THREE.BoxGeometry(28, 0.4, 17.5), 0, 15, -6, { color: cfg.palette[0], rx: -0.12 })); for (let i = 0; i < 6; i++) parts.push(P(new THREE.BoxGeometry(1.6, 0.25, 2.4), 10.5, 1.45 + i * 1.3, 1.1 - i * 2.4, { color: 0xfacc15 })); return mergeParts(parts); })();
     const standMat = std(0xffffff, 0.7, 0, { vertexColors: true }), fans = [];
-    [14, 21, 28, -8].forEach(i => [-1, 1].forEach(q => {
+    (temple ? [] : [14, 21, 28, -8]).forEach(i => [-1, 1].forEach(q => {
         const f = at(i), o = q * (f.w + 11), p = edge(f, o), back = edge(f, o + q * 14);
         if (!clear(p[0], p[2], 9) || !clear(back[0], back[2], 9)) return;
         const g = new THREE.Mesh(standGeo, standMat), y = Math.max(0, Math.min(f.by - 0.5, ground(p[0], p[2]) + 0.4));
@@ -201,7 +206,7 @@ export function buildStructures(ctx) {
     /* 광고판: 코너 바깥이나 직선 옆에서 달려오는 쪽을 바라본다 */
     const ads = [['TURBO', ['#ff2e63', '#ff9f1c'], '#fff', '한계를 넘어라'], ['DRIFT!', ['#2b2dff', '#12c2ff'], '#fff', '미끄러질수록 빨라진다'], ['레이싱', ['#101a3f', '#5b2a9e'], '#ffe066', '오늘의 챔피언은 너'], ['NITRO+', ['#05c46b', '#0fbcf9'], '#fff', '부스터 충전'], ['SPEED UP', ['#ffd32a', '#ff793f'], '#1a1440', '가속 구간']].map(a => { const m = new THREE.MeshBasicMaterial({ map: board(...a) }); if (!night) m.color.set(0xe8e8e8); return m; });
     const frameGeo = new THREE.BoxGeometry(17, 6.6, 0.8), faceGeo = new THREE.PlaneGeometry(16.2, 6);
-    for (let i = 24, k = 0; i < n - 10 && k < 9; i += Math.floor(n / 10)) {
+    for (let i = 24, k = temple ? 9 : 0; i < n - 10 && k < 9; i += Math.floor(n / 10)) {
         for (let d = 0; d < 20; d++) {
             const f = at(i + d), q = (k % 2 ? 1 : -1), o = q * (f.w + 12), p = edge(f, o);
             if (!clear(p[0], p[2], 10)) continue;
@@ -213,18 +218,6 @@ export function buildStructures(ctx) {
             k++; break;
         }
     }
-
-    /* 갈림길이 나뉘는 곳의 완충 드럼통 */
-    const drums = [];
-    roads.slice(1).forEach(B => {
-        if (B.kind === 'upper') return;
-        let i = 1, m = null;
-        for (; i < B.n - 1; i++) { const f = B.frames[i]; m = F[tgNearest(F, f.x, f.z, f.y)]; if (Math.hypot(m.x - f.x, m.z - f.z) > m.w + B.w + 3) break; }
-        const f = B.frames[Math.min(i, B.n - 1)], u = V(m.x - f.x, 0, m.z - f.z).normalize(), nose = [f.x + u.x * (B.w + 1.6), f.y, f.z + u.z * (B.w + 1.6)];
-        const w0 = B.frames[Math.max(0, i - 1)];
-        for (let k = 0; k < 3; k++) drums.push({ m: new THREE.Matrix4().makeTranslation(nose[0] - w0.tx * (0.4 + k * 0.1) + w0.nx * (k - 1) * 1.1, nose[1] + 0.75, nose[2] - w0.tz * (0.4 + k * 0.1) + w0.nz * (k - 1) * 1.1), c: new THREE.Color(k % 2 ? 0xffffff : 0xff7a1a) });
-    });
-    if (drums.length) scatter(scene, new THREE.CylinderGeometry(0.55, 0.55, 1.5, 12), std(0xffffff, 0.45), drums, 260, lod);
 
     /* 가로등 (어두운 맵) */
     if (night) for (let i = 8; i < n; i += 11) [-1, 1].forEach(q => {
@@ -297,16 +290,7 @@ export function buildStructures(ctx) {
         const H = { i: best, lat: 0, size: 3 }; hazards.push(H);
         const local = (c, x, z) => { const y = g.rotation.y, s = Math.sin(y), k = Math.cos(y); c.x = g.position.x + x * k + z * s; c.z = g.position.z - x * s + z * k; };
         place(g, f, 0, 0);
-        if (kind === 'spinner') {                                              // 광장 가운데에서 도는 봉
-            const arm = Math.min(7.5, f.w * 0.42), rot = new THREE.Group();
-            g.add(new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.9, 1, 24), steel), rot);
-            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.9, 5.5, 18), warn); post.position.y = 2.7; g.add(post);
-            const bar = new THREE.Mesh(new THREE.CapsuleGeometry(0.5, arm * 2, 6, 14), warn); bar.rotation.z = PI / 2; bar.position.y = 1.4; bar.castShadow = true; rot.add(bar);
-            [-1, 1].forEach(s => { const b = new THREE.Mesh(new THREE.SphereGeometry(0.95, 18, 14), red); b.position.set(s * arm, 1.4, 0); rot.add(b); });
-            const C0 = col(0.9, 5), cs = [-1, 1].flatMap(s => [[s * arm, col(0.5, 3)], [s * arm * 0.55, col(0.1, 3)]]);
-            H.size = arm + 1.5;
-            moving.push(t => { const a = t * 1.1; rot.rotation.y = a; local(C0, 0, 0); cs.forEach(([r, c]) => local(c, Math.cos(a) * r, -Math.sin(a) * r)); });
-        } else if (kind === 'slider') {                                       // 좌우로 오가는 방호벽
+        if (kind === 'slider') {                                       // 좌우로 오가는 방호벽
             const range = f.w - 5.5, body = new THREE.Mesh(new THREE.BoxGeometry(4.6, 2.6, 2), warn), base = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.7, 2.8), steel), lampM = new THREE.Mesh(new THREE.SphereGeometry(0.45, 14, 10), red), cart = new THREE.Group();
             body.position.y = 1.9; base.position.y = 0.4; lampM.position.y = 3.6; body.castShadow = true; cart.add(body, base, lampM); g.add(cart);
             const rail = new THREE.Mesh(new THREE.BoxGeometry(f.w * 2 - 4, 0.1, 0.7), steel); rail.position.y = 0.14; g.add(rail);
@@ -327,8 +311,13 @@ export function buildStructures(ctx) {
         const w = at(best - 9); [-1, 1].forEach(s => { const p = edge(w, s * (w.w + 1.6), 0); const m = new THREE.Mesh(new THREE.ConeGeometry(1.5, 2.4, 3), warn); m.position.set(p[0], p[1] + 4.6, p[2]); scene.add(m); beam([p[0], p[1] - 1, p[2]], [p[0], p[1] + 3.5, p[2]], 0.14, 0); });
     });
 
+    if (temple) {
+        [36, 74, 178, 235].forEach(i => { let j = Math.round(main.start + i * (main.finish - main.start) / 1000); while (busy[idx(j)] && j < n - 1) j++; if (j < main.finish - 20) { place(templeArch(F[j].w, env), F[j], 0, 0, PI); mark(j, 6, 6); } });
+        buildTemple({ scene, cfg, F, main, clear, env, lod, rnd, moving });
+    }
+
     /* 막대와 전구는 한 번에 그린다 */
-    const sm = [steel, glowMat(neon ? neon[0] : 0xffffff), glowMat(neon ? neon[1] : 0xffffff), glowMat(0xffd98a)], uc = new THREE.CylinderGeometry(1, 1, 1, 8), Q = new THREE.Quaternion(), up = V(0, 1, 0);
+    const sm = [steel, glowMat(neon ? neon[0] : 0xffffff), glowMat(neon ? neon[1] : 0xffffff), glowMat(temple ? 0x8fe4ff : 0xffd98a)], uc = new THREE.CylinderGeometry(1, 1, 1, 8), Q = new THREE.Quaternion(), up = V(0, 1, 0);
     sm.forEach((mat, k) => {
         const L = struts.filter(s => s.mat === k).map(s => { const d = s.b.clone().sub(s.a), l = d.length() || 0.01; Q.setFromUnitVectors(up, d.divideScalar(l)); return { m: new THREE.Matrix4().compose(s.a.clone().lerp(s.b, 0.5), Q, V(s.r, l, s.r)) }; });
         if (L.length) scatter(scene, uc, mat, L, 620, lod);
