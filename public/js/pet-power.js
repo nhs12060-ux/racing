@@ -77,6 +77,7 @@ export class PetPower {
     drive(k, dt) { const m = this.clear(); if (this.e.drive) this.e.drive(this, this.v, k, dt, m); return m; }
     ai(a, dt, bend, gap) { const m = this.clear(); if (this.e.ai) this.e.ai(this, this.v, a, dt, bend, m, gap); return m; }
     boost() { return this.e.boost ? this.e.boost(this, this.v) : 1; }
+    fast() { return 1 + (this.v && this.v.fast || 0); }                 // 부스터 최고속 배율
     impact(lost) { return this.e.impact ? this.e.impact(this, this.v, lost) : 0; }
     land() { return this.e.land ? this.e.land(this, this.v) : 1; }
     /* 아이템전 심판이 묻는다 */

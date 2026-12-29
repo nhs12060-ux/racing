@@ -8,15 +8,15 @@ import { PETS } from './pet-data.js';
 export const ABILITIES = {
     1: {
         kind: 'luck', name: '행운의 발바닥', type: '아이템 특화', icon: 'fa-paw', color: '#ffb02e',
-        desc: '가끔 더 좋은 아이템이 나오고, 상자를 조금 더 빨리 다시 얻어요.', when: '아이템 상자를 얻을 때',
-        speed: null, item: { chance: [0.12, 0.14, 0.16], wait: [0.05, 0.06, 0.07] },
-        rows: [['행운이 터질 확률', 'chance', '%'], ['상자 대기시간 감소', 'wait', '%']]
+        desc: '완주하면 금화를 더 받아요. 아이템전에서는 가끔 더 좋은 아이템이 나와요.', when: '완주했을 때, 아이템 상자를 얻을 때',
+        speed: { gold: [0.15, 0.18, 0.21] }, item: { gold: [0.15, 0.18, 0.21], chance: [0.12, 0.14, 0.16], wait: [0.05, 0.06, 0.07] },
+        rows: [['완주 금화 증가', 'gold', '%'], ['행운이 터질 확률', 'chance', '%'], ['상자 대기시간 감소', 'wait', '%']]
     },
     2: {
         kind: 'flame', name: '화염 질주', type: '속도 특화', icon: 'fa-fire', color: '#ff5a2c',
-        desc: '모아 둔 부스터를 쓰면 조금 더 오래 달려요.', when: '부스터를 쓸 때',
-        speed: { boost: [0.05, 0.06, 0.07] }, item: { boost: [0.05, 0.06, 0.07] },
-        rows: [['부스터 지속시간 증가', 'boost', '%']]
+        desc: '부스터가 더 빨라지고, 모아 둔 부스터는 조금 더 오래 달려요.', when: '부스터를 쓸 때',
+        speed: { fast: [0.03, 0.04, 0.05], boost: [0.05, 0.06, 0.07] }, item: { fast: [0.03, 0.04, 0.05], boost: [0.05, 0.06, 0.07] },
+        rows: [['부스터 속도 증가', 'fast', '%'], ['부스터 지속시간 증가', 'boost', '%']]
     },
     3: {
         kind: 'jelly', name: '말랑 보호막', type: '방어 특화', icon: 'fa-droplet', color: '#3f9bff',

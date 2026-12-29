@@ -305,9 +305,9 @@ function petSkill(id, own) {
     const A = ABILITIES[id], s = statusOf(backend.profile, id), n = nextStage(backend.profile, id), poor = n && !backend.canPay(n.cost);
     const [now, to] = [s.stage, n ? n.stage : 0].map(g => (g ? [valuesOf(id, false, g), valuesOf(id, true, g)] : null));
     const both = A.speed && A.item, cell = (v, k, u) => (v ? showValue(v[k], u) : '–');
-    const row = ([label, k, u]) => (both && now[0][k] !== now[1][k] ? [0, 1] : [A.speed ? 0 : 1]).map(m => { const a = cell(now[m], k, u), b = to ? cell(to[m], k, u) : ''; return `<li><span>${label}${both && now[0][k] !== now[1][k] ? ` <small>${m ? '아이템전' : '스피드전'}</small>` : ''}</span><b>${a}</b>${to ? (b === a ? '<em class="same">그대로</em>' : `<em>→ ${b}</em>`) : ''}</li>`; }).join('');
+    const row = ([label, k, u]) => (both && now[0][k] !== now[1][k] ? [0, 1].filter(m => k in now[m]) : [A.speed ? 0 : 1]).map(m => { const a = cell(now[m], k, u), b = to ? cell(to[m], k, u) : ''; return `<li><span>${label}${both && now[0][k] !== now[1][k] ? ` <small>${m ? '아이템전' : '스피드전'}</small>` : ''}</span><b>${a}</b>${to ? (b === a ? '<em class="same">그대로</em>' : `<em>→ ${b}</em>`) : ''}</li>`; }).join('');
     return `<div class="pet-skill" style="--c:${A.color}"><div class="ps-top"><i class="fa-solid ${A.icon}"></i><div><small>${A.type}</small><b>${A.name}</b></div><div class="ps-pips" aria-label="능력 ${s.stage}단계">${Array.from({ length: MAX_STAGE }, (_, i) => `<i class="${i < s.stage ? 'on' : ''}"></i>`).join('')}<small>${s.stage}단계</small></div></div>
-        <p>${A.desc}</p><p class="ps-when"><b>발동</b> ${A.when}</p><p class="ps-when"><b>모드</b> ${both ? '스피드전 · 아이템전' : A.item ? '아이템전에서만 (스피드전에서는 쉬어요)' : '스피드전에서만'}</p>
+        <p>${A.desc}</p><p class="ps-when"><b>발동</b> ${A.when}</p><p class="ps-when"><b>모드</b> ${both ? '스피드전 · 아이템전' : A.item ? '아이템전' : '스피드전'}</p>
         <ul class="ps-rows"><li class="speed"><span>기본 속도 <small>${RARITY[PETS[id].rarity].name} 등급</small></span><b>+${showValue(baseSpeed(id, s.stage), '%')}</b>${n ? `<em>→ +${showValue(baseSpeed(id, n.stage), '%')}</em>` : ''}</li>${A.rows.map(row).join('')}</ul>
         ${n ? `<button class="act wide ps-up" data-act="petup" ${!own || n.locked || poor ? 'disabled' : ''}>${!own ? '데려온 뒤 강화할 수 있어요' : n.locked ? `<i class="fa-solid fa-lock"></i> 펫 레벨 ${n.level}이 되면 강화` : poor ? `강화하려면 코인이 ${won(n.cost - backend.profile.coins)}개 더 필요해요` : `${n.stage}단계로 강화 <i class="fa-solid fa-coins"></i> ${won(n.cost)}`}</button>` : '<p class="ps-max">가장 높은 단계까지 강화했어요!</p>'}</div>
         <p class="note">등급이 높고 강화할수록 기본 속도가 빨라집니다. 온라인에서는 강화 단계만 모두 1단계로 맞춥니다.</p>
@@ -527,14 +527,15 @@ async function finished(r, time) {
     let coin = r.mode === 'solo' ? 40 + (record ? 60 : 0) : r.mode === 'ai' ? Math.round([0, 100, 70, 50, 35, 25, 20][place] * LEVELS[r.level].coin) : total > 1 ? 40 + (total - place) * 15 : 20;
     let trophy = r.mode === 'solo' ? 0 : Math.max(0, r.mode === 'ai' ? [0, 5, 3, 2, 1, 0, 0][place] : total > 1 ? (total - place) * 3 + (place === 1 ? 3 : 0) : 0);
     if (r.item) { coin = Math.round(REWARD.coin[place - 1] * LEVELS[r.level].coin); trophy = REWARD.trophy[place - 1]; if (record) p.itemRecords[map] = time; }
-    p.coins += coin; p.trophies += trophy;
-    const petId = Math.floor((r.me.pet || 0) / 10), grew = petId ? gain(p, petId, { place, total, record }) : null;
+    const petId = Math.floor((r.me.pet || 0) / 10), skill = petId && valuesOf(petId, !!r.item, r.mode === 'multi' ? 1 : r.me.petStage), extra = skill && skill.gold ? Math.max(1, Math.round(coin * skill.gold)) : 0;   // 치즈냥이: 완주 금화 증가
+    coin += extra; p.coins += coin; p.trophies += trophy;
+    const grew = petId ? gain(p, petId, { place, total, record }) : null;
     // 아이템전 기록은 따로 간직하고, 스피드전 온라인 랭킹에는 올리지 않는다
     const saving = (r.item ? backend.save(true) : backend.submitRecord(map, time, p.car)).then(() => (backend.mode === 'firebase' ? '온라인에 저장됨' : '이 기기에 저장됨'), e => e.userMessage || '저장하지 못했습니다');
     backend.save();
     $('r-body').innerHTML = `<p class="res-place">${MAPS[map].name}${r.item ? ' · 클래식 아이템전' : ''}</p><p class="res-title">${r.mode === 'solo' ? (record ? '신기록!' : '완주!') : place === 1 ? '우승!' : place + '위 완주'}</p>
         <p class="res-time">${fmt(time)}</p><p class="res-place">${record ? '내 최고 기록을 갈아치웠습니다' : '내 최고 기록 ' + fmt(prev)}${r.laps > 1 ? ' · 베스트 랩 ' + fmt(r.bestLap) : ''}</p>
-        <div class="res-coin"><span class="chip"><i class="fa-solid fa-coins"></i>+${coin}</span>${trophy ? `<span class="chip"><i class="fa-solid fa-trophy"></i>+${trophy}</span>` : ''}</div>
+        <div class="res-coin"><span class="chip"><i class="fa-solid fa-coins"></i>+${coin}${extra ? `<small>${PETS[petId].name} +${extra}</small>` : ''}</span>${trophy ? `<span class="chip"><i class="fa-solid fa-trophy"></i>+${trophy}</span>` : ''}</div>
         ${grew ? petResult(grew) : ''}
         ${r.mode === 'solo' ? '' : '<ol class="rows" id="r-list"></ol>'}<p class="note" id="r-save" style="text-align:center;margin-top:.7rem">저장 중…</p>
         <div class="btns"><button class="act ghost" id="r-home">${r.mode === 'multi' ? '방으로' : '메인으로'}</button>${r.mode === 'multi' ? '' : '<button class="act" id="r-again">다시 하기</button>'}</div>`;

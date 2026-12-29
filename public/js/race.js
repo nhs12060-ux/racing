@@ -12,7 +12,7 @@ import { PetField } from './pet-follow.js';
 import { RACERS } from './item-data.js';
 import { CarLod } from './car-lod.js';
 import { PetPower } from './pet-power.js';
-import { AI_STAGE, aiPet, baseSpeed } from './pet-abilities.js';
+import { AI_STAGE, aiPet, baseSpeed, showValue } from './pet-abilities.js';
 import { unpackPet } from './pet-data.js';
 
 const LAUNCH = 0.7;          // 출발 전 이 시간(초) 안에 가속을 누르면 스타트 부스터
@@ -78,7 +78,7 @@ export class Race {
         this.power = this.powerOf(this.me.id, this.me.pet, fair ? 1 : this.me.petStage);
         this.kart.pet = this.power;
         const quick = 1 + (this.power ? baseSpeed(this.power.id, fair ? 1 : this.me.petStage) : 0);
-        this.kart.c.top *= quick; this.kart.c.boostTop *= quick;
+        this.kart.c.top *= quick; this.kart.c.boostTop *= quick * (this.power ? this.power.fast() : 1);
         this.pets = new PetField(this);
         this.pets.add(this.me.id, this.me.pet, h => { const k = this.kart; h.x = k.x; h.y = k.y; h.z = k.z; h.yaw = k.yaw; h.dir = k.dir; h.s = k.s; h.air = !!k.air; h.vy = k.vy || 0; h.boost = k.boostT > 0; h.left = k.boostT; h.done = this.state === 'finished'; }, true);
 
@@ -507,7 +507,7 @@ export class Race {
         }
         if (!P || (P.v === null && this.state === 'finished')) return;
         const wait = Math.max(0, P.readyAt - this.elapsed), v = P.v;
-        const text = !v ? (this.item ? '' : '스피드전에서는 쉬어요') : wait > 0 ? Math.ceil(wait) + '초 뒤 준비' : v.max ? `${P.count} / ${v.max}번` : '준비됨';
+        const text = !v ? '속도 +' + showValue(baseSpeed(P.id, this.mode === 'multi' ? 1 : this.me.petStage), '%') : v.gold && !this.item ? '금화 +' + showValue(v.gold, '%') : wait > 0 ? Math.ceil(wait) + '초 뒤 준비' : v.max ? `${P.count} / ${v.max}번` : '준비됨';
         if (text !== this.chipText) { this.chipText = text; el.querySelector('small').textContent = text; }
         el.classList.toggle('rest', !v || wait > 0 || (!!v.max && P.count >= v.max));
         el.classList.toggle('go', this.elapsed - P.flash < 1.1);

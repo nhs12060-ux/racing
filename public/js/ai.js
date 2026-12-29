@@ -141,7 +141,7 @@ export class AiField {
                 a.tMis -= dt; a.tBoost -= dt; a.mis -= dt; a.boost -= dt;
                 if (a.tMis <= 0) { a.mis = rnd(0.7, 1.2); a.tMis = rnd(...L.mistake); }
                 if (a.tBoost <= 0 && kMax < 0.012) { a.boost = 1.5 * (a.pet ? a.pet.boost() : 1); a.tBoost = rnd(...L.boost); }
-                if (a.boost > 0) goal *= 1.34;
+                if (a.boost > 0) goal *= 1.34 * (a.pet ? a.pet.fast() : 1);
                 if (a.mis > 0) goal *= L.mistakeF;
                 const gap = playerS - a.s;                             // + 면 플레이어가 앞
                 if (gap > 80) goal *= L.catchUp; else if (gap < -100) goal *= L.slow;
