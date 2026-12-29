@@ -47,6 +47,8 @@ export function nextStage(p, id) {
     const c = STAGE_UP[s.stage + 1];
     return { stage: s.stage + 1, cost: c.cost, level: c.level, locked: s.level < c.level };
 }
+/* 관리자용: 모든 펫을 최고 레벨·최대 친밀도로 (아직 데려오지 않은 펫도 미리) */
+export function maxGrowth(p, ids) { Object.keys(ids).forEach(id => { p.petXp[id] = TOTAL; p.petLove[id] = LOVE_MAX; }); }
 /* 저장된 값이 이상하면 바로잡는다 */
 export function fixGrowth(p, ids) {
     const num = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.floor(Number(v)) || lo));

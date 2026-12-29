@@ -3,7 +3,7 @@ import { store } from './store.js';
 import { firebaseConfig } from './firebase-config.js';
 import { CHARS } from './characters.js';
 import { PETS, packPet } from './pet-data.js';
-import { fixGrowth } from './pet-growth.js';
+import { fixGrowth, maxGrowth } from './pet-growth.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.14.1/';
 const ROOM_MAX = 8;
@@ -164,6 +164,7 @@ export const backend = {
         const saved = await db.get('users/' + u.uid);
         const p = normalize(saved || seed, (saved || seed || {}).name || 'Guest' + (1000 + Math.floor(Math.random() * 9000)));
         if (!saved) { p.coins = Math.min(p.coins, 1000); p.trophies = 0; }
+        if (this.admin) maxGrowth(p, PETS);
         this.profile = p;
         if (!saved) await db.set('users/' + u.uid, p);
     },
