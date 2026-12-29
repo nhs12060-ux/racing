@@ -23,6 +23,7 @@ export function canvasTex(canvas) {
 export function disposeTree(root) {
     root.traverse(o => {
         if (o.isInstancedMesh || o.isLight) o.dispose();
+        if (o.isSkinnedMesh) o.skeleton.dispose();
         if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
         const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
         ms.forEach(m => { if (m.userData.shared) return; if (m.map) m.map.dispose(); m.dispose(); });

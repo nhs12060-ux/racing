@@ -138,7 +138,7 @@ export function createLobby() {
             const k = [id, color, char].join('|');
             if (key === k) return;
             key = k;
-            if (car) { scene.remove(car); car.traverse(o => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); if (o.material && !o.material.userData.shared) o.material.dispose(); }); }
+            if (car) { scene.remove(car); car.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); if (o.material && !o.material.userData.shared) o.material.dispose(); }); }
             car = buildCar(id, color, char);
             car.visible = view !== 'char';
             scene.add(car);

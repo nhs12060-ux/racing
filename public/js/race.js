@@ -346,7 +346,7 @@ export class Race {
             a.mesh.rotation.y = p.yaw;
             a.mesh.rotation.z += ((a.air ? 0 : -Math.atan(p.tilt)) - a.mesh.rotation.z) * Math.min(1, dt * 9);
             a.mesh.rotation.x += ((a.air ? -a.vy : -(a.rise || 0)) / Math.max(20, a.v) * 0.8 - a.mesh.rotation.x) * Math.min(1, dt * 9);
-            a.mesh.userData.animate(dt, { speed: a.v, steer: a.drift ? -Math.sign(a.slip) * 0.3 : a.slip * 0.8, roll: a.slip * 0.12, pitch: 0, brake: a.mis > 0, boost: a.boost > 0 });
+            a.mesh.userData.animate(dt, { speed: a.v, steer: a.drift ? -Math.sign(a.slip) * 0.3 : a.slip * 0.8, roll: a.slip * (a.mesh.userData.bank ? -0.3 : 0.12), pitch: 0, brake: a.mis > 0, boost: a.boost > 0, air: a.air, drift: a.drift });
             if (a.drift && !a.mesh.userData.hover && Math.random() < dt * 30) this.tireSmoke(p.x, a.y, p.z, p.yaw, 0.25);
         });
         const t = this.now() - 130;                                  // 살짝 과거를 그려 끊김을 없앤다
@@ -369,7 +369,7 @@ export class Race {
             r.mesh.position.set(p.x, p.y, p.z);
             r.mesh.rotation.y = p.w;
             const slip = wrap(p.w - p.d);
-            r.mesh.userData.animate(dt, { speed: p.s, steer: -slip * 0.6, roll: slip * 0.12, pitch: 0, brake: !!(p.f & 4), boost: p.f & 2 });
+            r.mesh.userData.animate(dt, { speed: p.s, steer: -slip * 0.6, roll: slip * (r.mesh.userData.bank ? -0.3 : 0.12), pitch: 0, brake: !!(p.f & 4), boost: p.f & 2, air: !!(p.f & 8), drift: !!(p.f & 1) });
             if (p.f & 1 && !r.mesh.userData.hover && Math.random() < dt * 30) this.tireSmoke(p.x, p.y, p.z, p.w, 0.25);
         });
     }
@@ -399,7 +399,7 @@ export class Race {
         const k = this.kart, r = (v, n = 100) => Math.round(v * n) / n;
         const pack = {
             n: this.raceNo, t: Math.round(this.now()), x: r(k.x), y: r(k.y), z: r(k.z), w: r(wrap(k.yaw), 1000), d: r(wrap(k.dir), 1000), s: r(k.s, 10),
-            g: r(this.prog(), 1000), f: (k.drifting ? 1 : 0) | (k.boostT > 0 ? 2 : 0) | (this.braking ? 4 : 0)
+            g: r(this.prog(), 1000), f: (k.drifting ? 1 : 0) | (k.boostT > 0 ? 2 : 0) | (this.braking ? 4 : 0) | (k.air ? 8 : 0)
         };
         const lane = this.pets.lane(this.me.id);                     // 내 펫이 카트의 어느 쪽에 얼마나 떠 있는지
         if (lane) { pack.pa = lane[0]; pack.pu = lane[1]; if (this.power) pack.pc = this.power.n; }      // pc: 능력이 눈에 보이게 발동한 횟수
@@ -423,7 +423,7 @@ export class Race {
             steer: (k.steer || 0) * 0.42 - slip * 0.7 * k.slide,      // 드리프트 중엔 앞바퀴가 진행 방향으로 카운터 스티어
             roll: u.bike ? -k.steer * Math.min(1, Math.abs(k.s) / 40) * 0.42 - slip * 0.3 : c * 0.085 + slip * 0.05,   // 원심력에 바깥으로 쏠림
             pitch: Math.max(-0.05, Math.min(0.06, -k.ax * 0.0006)),   // 가속하면 앞이 들리고 브레이크면 숙는다
-            brake: this.braking, boost: k.boostT > 0 ? 'nitro' : false
+            brake: this.braking, boost: k.boostT > 0 ? 'nitro' : false, air: k.air, drift: k.drifting
         });
         const sh = u.shadow, h = Math.max(0, k.y - k.groundY);
         sh.position.y = (0.05 - h) / u.scale; sh.material.opacity = 0.55 * Math.max(0.2, 1 - h / 14);
