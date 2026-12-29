@@ -69,8 +69,17 @@ export const REWARD = { coin: [100, 80, 65, 50, 40, 32, 26, 20], trophy: [6, 4, 
 
 export const tierOf = rank => { const i = ODDS.findIndex(o => rank <= o.upTo); return i < 0 ? ODDS.length - 1 : i; };
 /* 순위와 지금 들고 있는 것을 보고 하나 뽑는다 */
-export function roll(rank, has = [], last = '', rand = Math.random) {
-    const w = ODDS[tierOf(rank)].w, list = ITEM_IDS.map(id => [id, w[id] * (has.includes(id) || id === last ? REPEAT : 1)]);
+/* lucky: 펫의 행운. 한 단계 뒤 순위의 표를 쓰되, 강한 아이템(STRONG)은 원래 확률보다 잘 나오지 않게 묶는다 */
+export const STRONG = ['star', 'bolt', 'missile'];
+const TOTALS = ODDS.map(o => Object.values(o.w).reduce((a, b) => a + b, 0));
+export function luckyOdds(rank) {
+    const t = tierOf(rank), n = Math.min(ODDS.length - 1, t + 1), w = { ...ODDS[n].w };
+    const part = STRONG.map(k => Math.min(w[k] / TOTALS[n], ODDS[t].w[k] / TOTALS[t])), rest = TOTALS[n] - STRONG.reduce((a, k) => a + w[k], 0), all = part.reduce((a, b) => a + b, 0);
+    STRONG.forEach((k, i) => { w[k] = part[i] * rest / (1 - all); });                       // 나머지와 합쳤을 때 이 비율이 되는 값
+    return w;
+}
+export function roll(rank, has = [], last = '', rand = Math.random, lucky = false) {
+    const w = lucky ? luckyOdds(rank) : ODDS[tierOf(rank)].w, again = lucky ? 0 : REPEAT, list = ITEM_IDS.map(id => [id, w[id] * (has.includes(id) || id === last ? again : 1)]);
     let p = rand() * list.reduce((a, b) => a + b[1], 0);
     for (const [id, v] of list) if ((p -= v) < 0) return id;
     return ITEM_IDS[0];

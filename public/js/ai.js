@@ -9,6 +9,7 @@ export const LEVELS = {
     expert: { label: '고수', mul: 1.05, corner: 0.2, minF: 0.84, cut: 0.9, pad: 1, boost: [6, 9], mistake: null, mistakeF: 1, catchUp: 1.07, slow: 1, wobble: 2, reaction: [0, 0.12], coin: 1.5 }
 };
 const NAMES = ['도토리', '번개', '토토', '하늘', '마루', '콩이', '제트', '루나', '바람', '초코'];
+const PLAIN = { corner: 1, acc: 1 };
 const rnd = (a, b) => a + Math.random() * (b - a);
 const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(v => v[1]);
 
@@ -18,7 +19,7 @@ export const makeCast = n => { const cars = shuffle(Object.keys(CARS).map(Number
 export class AiField {
     constructor(world, level, count, slots, cast) {      // cast: 온라인에서 모두 같은 AI 를 보도록 정해 둔 명단 [{name, car, char}]
         const F = world.frames, n = F.length, open = world.open;
-        this.w = world; this.L = LEVELS[level]; this.F = F; this.n = n; this.open = open; this.laps = world.cfg.laps;
+        this.w = world; this.L = LEVELS[level]; this.gapB = this.L.boost ? (this.L.boost[0] + this.L.boost[1]) / 2 : 0; this.F = F; this.n = n; this.open = open; this.laps = world.cfg.laps;
         let len = 0;
         F.forEach((f, i) => { if (open && i === n - 1) return; const g = F[(i + 1) % n]; len += Math.hypot(g.x - f.x, g.z - f.z); });
         this.ds = len / (open ? n - 1 : n);
@@ -127,24 +128,26 @@ export class AiField {
     update(dt, elapsed, playerS, k0) {
         const L = this.L, w = this.w;
         this.list.forEach(a => {
+            if (a.pet) a.pet.T = elapsed;
             if (elapsed < a.wait && !a.done) return;
             const R = this.routes[a.road], F = R.frames, n = R.n, at = Math.floor(this.at(a)), ahead = i => (a.road ? i - at : this.open ? (i < at ? n : i - at) : (i - at + n) % n);
             const k = this.k(a), half = Math.max(0.6, Math.min(F[at].w, F[a.road ? Math.min(n - 1, at + 5) : this.idx(at + 5)].w) - 4.5);
             let kMax = 0;
             for (let j = 0; j <= 10; j += 2) kMax = Math.max(kMax, Math.abs(this.k(a, j)));
-            let goal = a.top * L.mul * Math.max(L.minF, 1 - L.corner * kMax * 32 / Math.pow(w.gripOn ? w.gripOn(a.road, at) : w.grip, 0.4));
+            const P = a.pet && !a.done ? a.pet.ai(a, dt, kMax, this.gapB) : PLAIN;           // 펫 능력
+            let goal = a.top * L.mul * Math.max(L.minF, 1 - L.corner * P.corner * kMax * 32 / Math.pow(w.gripOn ? w.gripOn(a.road, at) : w.grip, 0.4));
             if (a.done) goal = this.open ? Math.max(0, Math.min(40, (a.stop - a.s) * 0.9)) : 18;   // 끝이 있는 코스는 들어온 순서대로 줄지어 선다
             else {
                 a.tMis -= dt; a.tBoost -= dt; a.mis -= dt; a.boost -= dt;
                 if (a.tMis <= 0) { a.mis = rnd(0.7, 1.2); a.tMis = rnd(...L.mistake); }
-                if (a.tBoost <= 0 && kMax < 0.012) { a.boost = 1.5; a.tBoost = rnd(...L.boost); }
+                if (a.tBoost <= 0 && kMax < 0.012) { a.boost = 1.5 * (a.pet ? a.pet.boost() : 1); a.tBoost = rnd(...L.boost); }
                 if (a.boost > 0) goal *= 1.34;
                 if (a.mis > 0) goal *= L.mistakeF;
                 const gap = playerS - a.s;                             // + 면 플레이어가 앞
                 if (gap > 80) goal *= L.catchUp; else if (gap < -100) goal *= L.slow;
                 if (a.mod) goal *= a.mod.top;                          // 아이템전: 걸려 있는 효과 (없으면 null)
             }
-            a.v += (goal - a.v) * Math.min(1, (goal > a.v ? 1.5 * (a.mod ? a.mod.acc : 1) : 3.2) * dt);
+            a.v += (goal - a.v) * Math.min(1, (goal > a.v ? 1.5 * P.acc * (a.mod ? a.mod.acc : 1) : 3.2) * dt);
             const road = a.road;
             this.advance(a, dt);
             if (a.road !== road) { this.place(a, dt); return; }         // 길을 갈아탄 순간에는 새 길 위에 자리만 잡는다
@@ -212,7 +215,8 @@ export class AiField {
         const p = a.pose, side = hit.nx * p.nx + hit.nz * p.nz, along = hit.nx * Math.sin(p.dir) + hit.nz * Math.cos(p.dir);
         const R = this.routes[a.road], f = R.frames[Math.floor(this.at(a))], lim = Math.max(0.6, f.w - 1.8), push = along * hit.pen;
         a.latV += side * Math.min(20, hit.j * 0.7 + 3); a.lat = Math.max(-lim, Math.min(lim, a.lat + side * hit.pen));
-        a.v = Math.max(0, a.v + along * hit.j * 0.8);
+        const kick = along * hit.j * 0.8;
+        a.v = Math.max(0, a.v + kick + (a.pet && kick < 0 ? a.pet.impact(-kick) : 0));
         if (a.road) a.u = Math.max(0, Math.min(R.total, a.u + push)); else a.s += push;
         this.place(a, 0);
     }

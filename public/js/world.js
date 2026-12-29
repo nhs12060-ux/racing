@@ -309,6 +309,7 @@ export class ParticleSystem {
         this.s0 = new Float32Array(max);
         this.grow = new Float32Array(max);
         this.grav = new Float32Array(max);
+        this.keep = new Uint8Array(max);                      // 1: 공기에 느려지지 않고 달리는 펫과 함께 흘러간다
         this.geo = new THREE.BufferGeometry();
         this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
         this.geo.setAttribute('pcolor', new THREE.BufferAttribute(this.col, 4));
@@ -328,14 +329,14 @@ export class ParticleSystem {
         this.points = new THREE.Points(this.geo, mat);
         this.points.frustumCulled = false;
     }
-    emit(x, y, z, vx, vy, vz, life, size, r, g, b, a, grow, grav) {
+    emit(x, y, z, vx, vy, vz, life, size, r, g, b, a, grow, grav, keep = 0) {
         const i = this.cur;
         this.cur = (this.cur + 1) % this.max;
         this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z;
         this.vel[i * 3] = vx; this.vel[i * 3 + 1] = vy; this.vel[i * 3 + 2] = vz;
         this.life[i] = life; this.maxLife[i] = life;
         this.s0[i] = size; this.size[i] = size;
-        this.a0[i] = a; this.grow[i] = grow || 0; this.grav[i] = grav || 0;
+        this.a0[i] = a; this.grow[i] = grow || 0; this.grav[i] = grav || 0; this.keep[i] = keep;
         this.col[i * 4] = r; this.col[i * 4 + 1] = g; this.col[i * 4 + 2] = b; this.col[i * 4 + 3] = a;
     }
     update(step) {
@@ -348,10 +349,10 @@ export class ParticleSystem {
                 this.col[i * 4 + 3] = 0;
                 continue;
             }
-            const p = this.life[i] / this.maxLife[i];
-            this.vel[i * 3] *= drag;
-            this.vel[i * 3 + 1] = this.vel[i * 3 + 1] * drag - this.grav[i] * step;
-            this.vel[i * 3 + 2] *= drag;
+            const p = this.life[i] / this.maxLife[i], air = this.keep[i] ? 1 : drag;
+            this.vel[i * 3] *= air;
+            this.vel[i * 3 + 1] = this.vel[i * 3 + 1] * air - this.grav[i] * step;
+            this.vel[i * 3 + 2] *= air;
             this.pos[i * 3] += this.vel[i * 3] * step;
             this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * step;
             this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * step;

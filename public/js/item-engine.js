@@ -19,8 +19,8 @@ export class ItemEngine {
         this.racers = new Map(); this.objs = new Map(); this.log = []; this.rq = {};
         this.T = 0; this.q = 0; this.oid = 0; this.authority = true;
     }
-    add(id, name, kind) {
-        const r = { id, name, kind, x: 0, y: -999, z: 0, px: 0, pz: 0, dir: 0, v: 0, road: 0, i: 0, lat: 0, g: 0, air: false, done: false, inv: Array(SLOTS).fill(''), last: '', st: newState(), rank: 1, got: -9, used: -9, trail: [] };
+    add(id, name, kind, pet = null) {                                  // pet: 펫 능력 (pet-power.js)
+        const r = { id, name, kind, pet, x: 0, y: -999, z: 0, px: 0, pz: 0, dir: 0, v: 0, road: 0, i: 0, lat: 0, g: 0, air: false, done: false, inv: Array(SLOTS).fill(''), last: '', st: newState(), rank: 1, got: -9, used: -9, trail: [] };
         this.racers.set(id, r);
         return r;
     }
@@ -53,13 +53,13 @@ export class ItemEngine {
         if (e.rq) this.rq[e.k === 'u' ? e.by : e.to] = e.rq;
         if (e.k === 'g') {                                        // 획득
             const r = R.get(e.to), b = this.boxes[e.box];
-            if (b) b.off = e.T + this.boxes.respawn;
+            if (b) b.off = e.T + this.boxes.respawn * (e.rs || 1);
             if (r) { r.inv[e.slot] = r.last = e.item; r.got = e.T; }
         } else if (e.k === 'u') {                                 // 사용
             const r = R.get(e.by);
             if (r) { r.inv[e.slot] = ''; r.used = e.T; if (e.until) applyBuff(r.st, e.item, e.until, e.target); }
         } else if (e.k === 'o') this.objs.set(e.oid, { ...e, born: e.T, seen: {}, hits: 0, end: e.T + ITEMS[e.item].life });
-        else if (e.k === 'h') { const r = R.get(e.to); if (r) applyHit(r.st, e.a, e.r, e.until, e.T); }
+        else if (e.k === 'h') { const r = R.get(e.to); if (r) { applyHit(r.st, e.a, e.r, e.until, e.T); if (e.pw && r.pet) r.pet.endured(e.T); } }
         else if (e.k === 'x') this.objs.delete(e.oid);
         this.onEvent(e);
     }
@@ -84,13 +84,14 @@ export class ItemEngine {
     /* ───────── 상자 ───────── */
     full(r) { return r.inv.every(Boolean); }
     boxAt(r) {
-        if (r.done || this.full(r) || this.T - r.got < 0.7) return null;
+        if (r.done || this.full(r) || this.T - r.got < 0.7 * (r.pet ? r.pet.wait() : 1)) return null;
         return this.boxes.find(b => b.off <= this.T && Math.abs(r.y - b.y) < 3 && near(r, b) < BOX.r) || null;
     }
     grant(r, b, rq) {
         const slot = r.inv.indexOf('');
         if (slot < 0 || b.off > this.T || r.done) return false;
-        this.emit({ k: 'g', to: r.id, box: b.id, slot, item: roll(r.rank, r.inv, r.last, this.random), ...(rq && { rq }) });
+        const lucky = !!r.pet && r.pet.luck(this.random), rs = r.pet ? r.pet.wait() : 1;
+        this.emit({ k: 'g', to: r.id, box: b.id, slot, item: roll(r.rank, r.inv, r.last, this.random, lucky), ...(lucky && { lk: 1 }), ...(rs < 1 && { rs: +rs.toFixed(3) }), ...(rq && { rq }) });
         return true;
     }
     /* 온라인 참가자의 요청. 심판이 다시 확인한다: 상자가 살아 있는지, 근처를 지나간 적이 있는지, 정말 가진 아이템인지 */
@@ -191,7 +192,8 @@ export class ItemEngine {
     hit(r, a, by, oid) {
         const res = judge(a, r.st, this.T, r.done);
         if (res === 'done') return res;
-        this.emit({ k: 'h', a, to: r.id, by, r: res, ...(res === 'hit' && { until: +(this.T + HITS[a].time).toFixed(3) }), ...(oid && { oid }) });
+        const cut = res === 'hit' && r.pet ? r.pet.endure(HITS[a].state, this.T) : 1;               // 펫이 견디는 만큼 짧아진다
+        this.emit({ k: 'h', a, to: r.id, by, r: res, ...(res === 'hit' && { until: +(this.T + HITS[a].time * cut).toFixed(3) }), ...(cut < 1 && { pw: 1 }), ...(oid && { oid }) });
         return res;
     }
 

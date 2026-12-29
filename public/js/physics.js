@@ -10,6 +10,7 @@ export const KMH = 2.133;
 export const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const STEP = 1 / 120;
+const PLAIN = { grip: 1, scrub: 1, align: 1, slide: 1, acc: 1, drag: 1 };  // 펫 능력이 없을 때의 배율
 const MAX_NITRO = 2, TURN_CHARGE = 0.16;                     // 부스터 최대 개수, 일반 코너링 충전 속도(드리프트의 16%)
 
 export function createKart(stats, pose) {
@@ -21,7 +22,7 @@ export function createKart(stats, pose) {
         gauge: 0, nitro: 0, boostT: 0, prevBoost: false,
         air: false, vy: 0, rise: 0, groundY: pose.y,
         shoveX: 0, shoveZ: 0, ax: 0, ay: 0, wallCool: 0, stuck: 0,
-        safe: { ...pose }, safeT: 0, q: null
+        safe: { ...pose }, safeT: 0, q: null, pet: null    // pet: 펫 능력 (pet-power.js)
     };
 }
 
@@ -41,7 +42,7 @@ export function stepKart(k, inp, dt, W, ev) {
     // 버튼을 '누른 순간' 처리
     if (inp.boost && !k.prevBoost && k.nitro > 0) {
         k.nitro--;
-        startBoost(k, k.c.boostS);
+        startBoost(k, k.c.boostS * (k.pet ? k.pet.boost() : 1));
         ev('boost');
     }
     const gas = inp.gas && !inp.brake;
@@ -54,7 +55,7 @@ export function startBoost(k, sec) {
 }
 
 function sub(k, inp, gas, dt, W, ev) {
-    const c = k.c, mu = W.gripOn && k.q && !k.q.off ? W.gripOn(k.q.R.id, k.q.i) : W.grip, s0 = k.s, dir0 = k.dir;
+    const c = k.c, mu = W.gripOn && k.q && !k.q.off ? W.gripOn(k.q.R.id, k.q.i) : W.grip, s0 = k.s, dir0 = k.dir, P = k.pet ? k.pet.drive(k, dt) : PLAIN;
     k.boostT = Math.max(0, k.boostT - dt);
     k.wallCool = Math.max(0, k.wallCool - dt);
     const boosting = k.boostT > 0;
@@ -65,14 +66,14 @@ function sub(k, inp, gas, dt, W, ev) {
         if (inp.brake) {
             k.s = k.s > 0.5 ? k.s - 62 * Math.sqrt(mu) * dt : Math.max(-20, k.s - 26 * dt);
         } else if (gas || boosting) {
-            const want = boosting ? c.boostAcc : c.acc;
+            const want = (boosting ? c.boostAcc : c.acc) * P.acc;
             const traction = 175 * mu;                       // 노면이 미끄러우면 헛바퀴 → 힘이 덜 전달됨
             if (k.s < top) k.s += Math.min(traction, want) * Math.max(0.06, 1 - Math.pow(Math.max(0, k.s) / top, 3)) * dt;
         } else {
             const drag = (4 + Math.abs(k.s) * 0.22) * dt;
             k.s = Math.abs(k.s) <= drag ? 0 : k.s - Math.sign(k.s) * drag;
         }
-        if (k.s > top) k.s = Math.max(top, k.s - (3 + (k.s - top) * 1.5) * dt);
+        if (k.s > top) k.s = Math.max(top, k.s - (3 + (k.s - top) * 1.5) * P.drag * dt);
         k.s -= clamp(k.rise, -30, 30) * 0.28 * dt;           // 경사로에서 중력
     }
     const v = Math.abs(k.s);
@@ -90,18 +91,18 @@ function sub(k, inp, gas, dt, W, ev) {
         k.driftTime += dt;
         if (!inp.drift || k.s < 13 || k.air || (Math.abs(slipOf(k)) < 0.05 && k.driftTime > 0.5)) k.drifting = false;
     }
-    k.slide += ((k.drifting ? 1 : 0) - k.slide) * Math.min(1, dt * (k.drifting ? 11 : 4.2));
+    k.slide += ((k.drifting ? 1 : 0) - k.slide) * Math.min(1, dt * (k.drifting ? 11 : 4.2 * P.slide));
 
     /* ── 3. 차체 회전(yaw) ── */
     let slip = slipOf(k);
-    const gripMax = c.grip * mu;                             // 최대 정지 마찰 (u/s²)
+    const gripMax = c.grip * mu * P.grip;                             // 최대 정지 마찰 (u/s²)
     const back = k.s < -0.5 ? -1 : 1;
     let want;
     if (k.air) want = k.steer * 0.5;
     else {
         // 원심력(v·ω)이 마찰 한계를 넘지 못한다 → 빠를수록 덜 꺾이고(언더스티어), 감속하면 잘 꺾인다
         const rGrip = k.steer * back * Math.min(c.turn, gripMax / Math.max(v, 6)) * Math.min(1, v / 8) - slip * 1.6;
-        const rDrift = k.steer * c.driftYaw - slip * c.align;
+        const rDrift = k.steer * c.driftYaw - slip * c.align * P.align;
         want = rGrip + (rDrift - rGrip) * k.slide;
     }
     k.r += (want - k.r) * (1 - Math.exp(-dt * (k.slide > 0.5 ? 7.5 : 11) * c.inertia));
@@ -127,7 +128,7 @@ function sub(k, inp, gas, dt, W, ev) {
             const aSlide = mu * c.driftGrip * Math.sin(slip);                          // 운동 마찰
             const a = aGrip + (aSlide - aGrip) * k.slide;
             k.dir += clamp(a / v * dt, -Math.abs(slip), Math.abs(slip));
-            k.s -= Math.sign(k.s) * Math.min(v, Math.abs(a * Math.sin(slip)) * c.scrub * dt);   // 미끄러진 만큼 속도 손실
+            k.s -= Math.sign(k.s) * Math.min(v, Math.abs(a * Math.sin(slip)) * c.scrub * P.scrub * dt);   // 미끄러진 만큼 속도 손실
         }
     }
 
@@ -204,7 +205,8 @@ function sub(k, inp, gas, dt, W, ev) {
             const impact = -k.vy;
             k.air = false; k.y = gh; k.rise = 0; k.vy = 0;
             if (impact > 12) ev('land', impact);
-            if (impact > 32) k.s *= 0.94;
+            const soft = k.pet ? k.pet.land() : 1;
+            if (impact > 32) k.s *= 1 - 0.06 * soft;
         }
     }
     if (k.y < -6 || (W.tall && q.off && k.air && k.y < q.ny - 7)) { comeBack(k, W, ev); q = W.query(k.x, k.z, k.y); }
@@ -234,10 +236,14 @@ function hit(k, nx, nz, ev) {
     const f = (1 - Math.min(0.72, (vn > 3 ? 0.9 : 0.35) * vn / (v || 1))) * (vn > 4 && k.wallCool <= 0 ? 0.9 : 1);
     const fwd = k.s >= 0;
     setVelocity(k, vx * f, vz * f);
+    if (vn > 9 && k.wallCool <= 0) cushion(k, v);
     // 차 앞부분이 벽을 따라 돌아간다
     if (fwd && k.s > 0) k.yaw += wrap(k.dir - k.yaw) * Math.min(0.6, Math.max(0, vn - 1.5) / 28);
     if (vn > 9 && k.wallCool <= 0) { k.wallCool = 0.3; k.drifting = false; ev('wall', vn); }
 }
+
+/* 펫 능력: 세게 부딪혀 잃은 속도를 조금 되돌려 준다. 튕겨서 뒤로 가는 중이면 쓰지 않는다 */
+function cushion(k, before) { if (k.pet && k.s > 0) k.s += k.pet.impact(before - k.s); }
 
 /* 도로 밖으로 떨어지면 나간 길의 가장 가까운 가장자리로 바로 올려 준다. 뒤로 보내지 않고, 옆을 지나는 다른 구간에 붙지도 않는다 */
 function comeBack(k, W, ev) {
@@ -312,10 +318,10 @@ export function collide(k, o, ev, share) {
     const vx = Math.sin(k.dir) * k.s, vz = Math.cos(k.dir) * k.s;
     const rel = (vx - o.vx) * nx + (vz - o.vz) * nz, hit = { nx: -nx, nz: -nz, j: 0, pen: pen * (1 - move) };
     if (rel < 0) {
-        const j = -1.5 * rel;
+        const j = -1.5 * rel, before = Math.abs(k.s);
         setVelocity(k, vx + nx * j * mine * 0.6, vz + nz * j * mine * 0.6);
         k.shoveX += nx * j * mine * 0.5; k.shoveZ += nz * j * mine * 0.5;
-        if (rel < -6 && k.wallCool <= 0) { k.wallCool = 0.3; ev('bump', -rel); }
+        if (rel < -6 && k.wallCool <= 0) { cushion(k, before); k.wallCool = 0.3; ev('bump', -rel); }
         hit.j = j * (1 - mine);
     }
     return hit;

@@ -151,7 +151,7 @@ export function createLobby() {
             const p = unpackPet(packed);
             if (!p) return;
             pet = buildPet(p.id, p.skin, 1); petMove = new PetMotion(pet);
-            pet.scale.setScalar(1.75); pet.position.set(3.35, 0, 1.5); pet.rotation.y = 2.9; pet.visible = view === 'home';
+            pet.scale.setScalar(1.4); pet.position.set(3.35, 0, 1.5); pet.rotation.y = 2.9; pet.visible = view === 'home';
             scene.add(pet);
         },
         /* 캐릭터 고르기 화면에 서 있는 모습 */

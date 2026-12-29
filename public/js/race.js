@@ -10,6 +10,9 @@ import { SFX } from './audio.js';
 import { ItemMode } from './item-race.js';
 import { PetField } from './pet-follow.js';
 import { RACERS } from './item-data.js';
+import { PetPower } from './pet-power.js';
+import { ABILITIES, AI_STAGE, aiPet } from './pet-abilities.js';
+import { unpackPet } from './pet-data.js';
 
 const LAUNCH = 0.7;          // 출발 전 이 시간(초) 안에 가속을 누르면 스타트 부스터
 const $ = id => document.getElementById(id);
@@ -69,9 +72,12 @@ export class Race {
         this.car = buildCar(this.me.car, paintColor(this.me.car, this.me.paint), this.me.char);
         this.scene.add(this.car);
 
-        /* 펫: 카트 상태를 읽어 따라다니기만 한다 (물리·충돌과 무관) */
+        /* 펫: 모습은 카트 상태를 읽어 따라다니기만 하고(pet-follow), 능력은 power 가 따로 맡는다(pet-power).
+           온라인에서는 카트 업그레이드처럼 능력도 모두 1단계로 맞춘다 */
+        this.power = this.powerOf(this.me.id, this.me.pet, fair ? 1 : this.me.petStage);
+        this.kart.pet = this.power;
         this.pets = new PetField(this);
-        this.pets.add(this.me.id, this.me.pet, h => { const k = this.kart; h.x = k.x; h.y = k.y; h.z = k.z; h.yaw = k.yaw; h.dir = k.dir; h.s = k.s; h.air = !!k.air; h.vy = k.vy || 0; h.boost = k.boostT > 0; h.done = this.state === 'finished'; }, true);
+        this.pets.add(this.me.id, this.me.pet, h => { const k = this.kart; h.x = k.x; h.y = k.y; h.z = k.z; h.yaw = k.yaw; h.dir = k.dir; h.s = k.s; h.air = !!k.air; h.vy = k.vy || 0; h.boost = k.boostT > 0; h.left = k.boostT; h.done = this.state === 'finished'; }, true);
 
         this.ai = null;
         if (this.mode === 'ai') {
@@ -82,6 +88,12 @@ export class Race {
         }
         if (this.ai) {
             this.ai.list.forEach(a => { a.mesh = this.addRival(a.car, CARS[a.car].color, a.name, a.char); });
+            this.ai.list.forEach((a, i) => {
+                a.id = 'a' + i;
+                const pet = aiPet(a.name, this.item);
+                a.pet = this.powerOf(a.id, pet, fair ? 1 : AI_STAGE[this.level]);
+                this.pets.add(a.id, pet, h => { const p = a.pose; h.x = p.x; h.y = a.y; h.z = p.z; h.yaw = p.yaw; h.dir = p.dir; h.s = a.v; h.air = a.air; h.vy = a.vy; h.boost = a.boost > 0; h.left = a.boost; h.done = a.done; }, false, true);
+            });
         }
         this.remotes = new Map();
 
@@ -105,6 +117,7 @@ export class Race {
         this.drawHud(true);
     }
 
+    powerOf(id, packed, stage) { const p = unpackPet(packed); return p ? new PetPower(p.id, this.item, stage, () => this.pets.react(id, 'skill')) : null; }
     addRival(carId, color, name, char) {
         const m = buildCar(carId, color, char);
         const l = makeNameLabel(name);
@@ -136,6 +149,7 @@ export class Race {
         }
         if (this.state !== 'countdown') {
             this.elapsed = this.mode === 'multi' ? Math.max(0, (this.now() - this.startsAt) / 1000) : this.elapsed + dt;
+            if (this.power) this.power.T = this.elapsed;
             if (this.state === 'finished') inp = this.autopilot();
             if (this.items) { this.items.before(dt); this.items.drive(dt); }
             else if (this.ai) this.ai.update(dt, this.elapsed, this.playerS(), k);
@@ -291,6 +305,7 @@ export class Race {
     finish(t) {
         this.state = 'finished';
         this.finishTime = t;
+        if (this.power) this.power.end();                            // 완주하면 능력도 끝난다
         $('wrong').classList.add('hide');
         SFX.finish();
         if (this.mode === 'multi') this.room.finish(this.raceNo, t);
@@ -358,14 +373,14 @@ export class Race {
             if (!r) {
                 if (this.state === 'finished' && pl.race !== this.raceNo) return;
                 const sp = this.world.spawn(Math.max(0, order.indexOf(id)));
-                r = { name: pl.name, car: pl.car, buf: [], last: 0, p: { x: sp.x, y: sp.y, z: sp.z, w: sp.angle, d: sp.angle, s: 0, g: 0, f: 0 }, mesh: this.addRival(pl.car, paintColor(CARS[pl.car] ? pl.car : 1, pl.paint), pl.name, pl.char) };
+                r = { power: this.powerOf(id, pl.pet, 1), pc: 0, name: pl.name, car: pl.car, buf: [], last: 0, p: { x: sp.x, y: sp.y, z: sp.z, w: sp.angle, d: sp.angle, s: 0, g: 0, f: 0 }, mesh: this.addRival(pl.car, paintColor(CARS[pl.car] ? pl.car : 1, pl.paint), pl.name, pl.char) };
                 r.mesh.position.set(sp.x, sp.y, sp.z); r.mesh.rotation.y = sp.angle;
                 this.remotes.set(id, r);
                 this.pets.add(id, pl.pet, h => { const p = r.p; h.show = !!p && !r.gone; if (!p) return; h.x = p.x; h.y = p.y; h.z = p.z; h.yaw = p.w; h.dir = p.d; h.s = p.s; h.boost = !!(p.f & 2); h.done = !!r.done; h.th = p.pa === undefined ? null : p.pa; h.up = p.pu || 0; });
             }
             if (pl.race === this.raceNo && pl.time) { r.done = true; r.time = pl.time; }
             const s = state[id];
-            if (s && s.n === this.raceNo && s.t > r.last) { r.last = s.t; r.buf.push(s); if (r.buf.length > 12) r.buf.shift(); }
+            if (s && s.n === this.raceNo && s.t > r.last) { r.last = s.t; if (s.pc > r.pc) { r.pc = s.pc; this.pets.react(id, 'skill'); } r.buf.push(s); if (r.buf.length > 12) r.buf.shift(); }
         });
         this.remotes.forEach((r, id) => { if (!players[id] && !r.left) { r.left = true; this.pets.remove(id); this.scene.remove(r.mesh); if (!r.done) { r.p = null; this.remotes.delete(id); } } });
     }
@@ -379,7 +394,7 @@ export class Race {
             g: r(this.prog(), 1000), f: (k.drifting ? 1 : 0) | (k.boostT > 0 ? 2 : 0) | (this.braking ? 4 : 0)
         };
         const lane = this.pets.lane(this.me.id);                     // 내 펫이 카트의 어느 쪽에 얼마나 떠 있는지
-        if (lane) { pack.pa = lane[0]; pack.pu = lane[1]; }
+        if (lane) { pack.pa = lane[0]; pack.pu = lane[1]; if (this.power) pack.pc = this.power.n; }      // pc: 능력이 눈에 보이게 발동한 횟수
         if (this.items) this.room.patch({ ...pack, ...this.items.net.out() }); else this.room.sync(pack);
     }
 
@@ -473,9 +488,26 @@ export class Race {
         $('mm-key').innerHTML = cuts ? `<i></i>지름길 ${cuts}곳` : '';
         this.mmBase = base; this.mmD = d;
     }
+    /* 펫 능력 표시: 아이콘, 이름, 지금 상태 */
+    petChip(force) {
+        const P = this.power, el = $('pet-chip');
+        if (force) {
+            el.classList.toggle('hide', !P);
+            if (!P) return;
+            el.querySelector('i').className = 'fa-solid ' + P.a.icon; el.querySelector('b').textContent = P.a.name; el.style.setProperty('--c', P.a.color);
+            this.chipText = null;
+        }
+        if (!P || (P.v === null && this.state === 'finished')) return;
+        const wait = Math.max(0, P.readyAt - this.elapsed), v = P.v;
+        const text = !v ? (this.item ? '' : '스피드전에서는 쉬어요') : wait > 0 ? Math.ceil(wait) + '초 뒤 준비' : v.max ? `${P.count} / ${v.max}번` : '준비됨';
+        if (text !== this.chipText) { this.chipText = text; el.querySelector('small').textContent = text; }
+        el.classList.toggle('rest', !v || wait > 0 || (!!v.max && P.count >= v.max));
+        el.classList.toggle('go', this.elapsed - P.flash < 1.1);
+    }
     drawHud(force) {
         const k = this.kart;
         if (++this.hudT % 2 && !force) return;
+        this.petChip(force);
         $('hud-time').textContent = fmt((this.finishTime ?? this.elapsed * 1000));
         const open = this.world.open, pct = g => Math.min(100, Math.floor(g * 100)) + '%';
         $('hud-lap').textContent = open ? pct(this.prog()) : `${Math.min(this.lap, this.laps)}/${this.laps}`;

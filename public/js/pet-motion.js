@@ -4,7 +4,7 @@ const smooth = t => { t = max(0, min(1, t)); return t * t * (3 - 2 * t); };
 const SIDES = [[1, 'L'], [-1, 'R']];
 
 /* 한 번 하고 끝나는 몸짓의 길이(초) */
-const ONCE = { get: 0.95, hit: 1, hop: 0.7 };
+const ONCE = { get: 0.95, hit: 1, hop: 0.7, skill: 0.95, pat: 1.5, wave: 1.5, trick: 1.3, dance: 3 };
 /* 종마다 다른 성격. hz: 발 구르는 빠르기, hop: 달릴 때 튀는 높이, breath: 숨 빠르기 */
 const KIND = {
     1: { run: leap, hz: [2.1, 3.5], hop: 0.13, breath: 2.6 },
@@ -26,7 +26,7 @@ export class PetMotion {
         this.at = {}; this.names.forEach((n, i) => { this.at[n] = i * 9; });
         this.v = new Float32Array(this.names.length * 9);
         this.w = { run: 0, fast: 0, air: 0, boost: 0, cheer: 0, idle: 1 };
-        this.once = { get: -1, hit: -1, hop: -1 };
+        this.once = Object.fromEntries(Object.keys(ONCE).map(n => [n, -1]));
         this.t = this.id * 1.7; this.ph = 0; this.k = 1; this.blink = 1.5 + this.id * 0.3; this.step = 0;
         this.sx = this.vx = this.sz = this.vz = 0;                       // 귀·꼬리처럼 늦게 따라오는 부분의 용수철
         this.lift = 0; this.spin = 0; this.fall = 0;
@@ -128,10 +128,33 @@ export class PetMotion {
             this.limbs('arm', (u, d, s) => this.r(u, -0.6, 0, s * 1.2, e)); this.limbs('leg', (u, d, s) => this.r(u, -0.8 + 0.3 * s, 0, 0, e));
             this.s('body', 1 + 0.12 * e, 1 - 0.14 * e, 1 + 0.12 * e);
         }
+        const { skill, pat, wave, trick, dance } = this.once, a = this.t;
+        if (skill >= 0) SKILL[id](this, smooth(skill * 5) * smooth((1 - skill) * 3), skill, a);
+        if (pat >= 0) {                                                  // 쓰다듬기: 눈을 감고 고개를 비빈다
+            const e = smooth(pat * 5) * smooth((1 - pat) * 4), w = sin(a * 7);
+            this.r('head', 0.14, w * 0.1, w * 0.2, e); this.r('body', 0, 0, w * 0.06, e); this.s('body', 1.04, 0.95 + w * 0.02, 1.04, e);
+            this.limbs('arm', (u, d, s) => this.r(u, -0.3, 0, s * 0.35, e)); if (id !== 1) for (const [, L] of SIDES) this.s('eye' + L, 1, 0.12, 1, e);
+        }
+        if (wave >= 0) {                                                 // 인사: 한 손을 흔든다
+            const e = smooth(wave * 5) * smooth((1 - wave) * 5), w = sin(a * 15);
+            this.r('armL', -0.2, 0, 2.2 + w * 0.3, e); this.r('armL2', 0, 0, 0.3 + w * 0.3, e); this.r('head', -0.06, 0.1, -0.2, e); this.r('body', 0, 0, -0.08, e); this.r('tip', 0, 0, w * 0.4, e);
+            if (id === 3) this.r('body', 0, 0, w * 0.16, e);
+        }
+        if (trick >= 0) {                                                // 재주: 높이 뛰어 두 바퀴 돈다
+            const e = sin(trick * PI), k = smooth(trick * 5) * smooth((1 - trick) * 5);
+            this.lift += e * 0.55; this.spin += smooth((trick - 0.1) / 0.8) * PI * 4;
+            this.limbs('arm', (u, d, s) => this.r(u, -0.3, 0, s * 1.9, k)); this.limbs('leg', (u, d, s) => { this.r(u, -0.7, 0, s * 0.35, k); this.r(d, 0.9, 0, 0, k); }); this.s('body', 0.95, 1.06, 0.95, k);
+        }
+        if (dance >= 0) {                                                // 춤: 좌우로 통통
+            const e = smooth(dance * 8) * smooth((1 - dance) * 6), b = a * 7.5, w = sin(b);
+            this.lift += abs(w) * 0.13 * e; this.spin += smooth((dance - 0.72) / 0.2) * PI * 2;
+            this.r('body', 0, w * 0.35, w * 0.16, e); this.r('head', 0, -w * 0.25, -w * 0.22, e); this.limbs('arm', (u, d, s) => { this.r(u, -0.3, 0, s * (1.2 + w * s * 0.8), e); this.r(d, 0, 0, s * 0.4, e); }); this.limbs('leg', (u, d, s) => this.r(u, -max(0, w * s) * 0.7, 0, 0, e));
+        }
     }
     /* 귀·꼬리·안테나·새싹·방울이 관성으로 끌려간다 */
     trail(a, w, K) {
-        const x = this.sx, z = this.sz, wag = sin(a * (3 + w.cheer * 9)) * (0.16 + 0.3 * w.cheer), id = this.id;
+        const o = this.once, joy = max(w.cheer, o.pat >= 0 || o.wave >= 0 || o.dance >= 0 ? 0.7 : 0, o.skill >= 0 && this.id === 6 ? sin(o.skill * PI) : 0);
+        const x = this.sx, z = this.sz, wag = sin(a * (joy > 0 && !w.cheer ? 11 : 3 + w.cheer * 9)) * (0.16 + 0.3 * joy), id = this.id;
         this.limbs('ear', (u, d, s) => this.r(u, -x * 0.42, 0, -z * 0.16 + s * (0.05 - x * 0.12) + max(0, sin(a * 1.3 + s) - 0.93) * 3 * s));
         if (id === 1) { [1, 2, 3].forEach(n => this.r('tail' + n, x * 0.16, (wag + z * 0.35) * n * 0.55, sin(a * 3 - n * 0.9) * 0.06)); }
         else if (id === 2) [1, 2, 3].forEach(n => this.r('tail' + n, x * 0.1 - 0.02 * n, (wag * 0.8 + z * 0.4) * (0.5 + n * 0.25), 0));
@@ -144,7 +167,7 @@ export class PetMotion {
     }
     /* 깜빡임과 입 */
     face(dt, w) {
-        const hit = this.once.hit >= 0 ? sin(min(1, this.once.hit * 1.3) * PI) : 0, happy = max(w.cheer, this.once.get >= 0 ? sin(this.once.get * PI) : 0);
+        const hit = this.once.hit >= 0 ? sin(min(1, this.once.hit * 1.3) * PI) : 0, happy = max(w.cheer, ...['get', 'wave', 'trick', 'dance'].map(n => (this.once[n] >= 0 ? sin(this.once[n] * PI) : 0)), this.id === 1 && this.once.skill >= 0 ? sin(this.once.skill * PI) : 0);
         this.blink -= dt;
         let shut = 0;
         if (this.blink < 0.14) { shut = sin(max(0, this.blink) / 0.14 * PI); if (this.blink <= 0) this.blink = 1.8 + ((this.t * 7.3) % 1) * 2.8; }
@@ -229,6 +252,18 @@ function stomp(m, p, q, K) {
     m.r('body', lean, s * 0.2, s * 0.09); m.r('chest', 0, s * 0.12, 0); m.r('head', -lean * 0.7, -s * 0.28, -s * 0.06);
     m.limbs('arm', (u, d, k) => { m.r(u, k * s * 0.95, 0, k * 0.12); m.r(d, -0.35 - max(0, -k * s) * 0.5, 0, 0); }); m.limbs('leg', (u, d, k) => { m.r(u, -k * s * 0.8 - lean, 0, 0); m.r(d, 0.2 + max(0, k * cos(p)) * 0.65, 0, 0); });
 }
+
+/* ───────── 능력 발동 (e: 세기 0~1, u: 진행 0~1) ───────── */
+const SKILL = {
+    1(m, e, u) { m.lift += sin(u * PI) * 0.32; m.limbs('arm', (a, d, k) => { m.r(a, -0.7, 0, k * 1.9, e); m.r(d, -0.4, 0, 0, e); }); m.limbs('leg', (a, d, k) => { m.r(a, -0.4, 0, k * 0.25, e); m.r(d, 0.6, 0, 0, e); }); m.r('head', -0.22, 0, sin(u * 18) * 0.14, e); },
+    2(m, e, u, t) { m.lift += e * 0.16; m.limbs('wing', (a, d, k) => { m.r(a, 0, k * -0.45, k * (0.35 + sin(t * 18) * 0.25), e); m.r(d, 0, k * -0.3, k * 0.25, e); m.s(a, 1.45, 1.45, 1.45, e); }); m.limbs('arm', (a, d, k) => m.r(a, 0.4, 0, k * 0.7, e)); m.r('head', -0.2, 0, 0, e); },
+    3(m, e, u) { const q = Math.exp(-u * 3.2) * Math.cos(u * 21), y = 1 - q * 0.5; m.s('body', 1 / Math.sqrt(y), y, 1 / Math.sqrt(y), smooth(u * 14)); m.r('tip', q * 0.7, 0, 0); },
+    4(m, e, u, t) { m.limbs('arm', (a, d, k) => { m.r(a, -0.1, 0, k * (1.55 + sin(t * 9) * 0.1), e); m.r(d, 0, 0, k * 0.2, e); }); m.r('head', -0.16, 0, 0, e); m.s('chest', 1.05, 1.03, 1.07, e); },
+    5(m, e, u, t) { m.limbs('arm', (a, d, k) => { m.r(a, -0.5, 0, k * 1.15, e); m.r(d, -1.1, 0, 0, e); }); m.r('head', -0.12, 0, sin(t * 60) * 0.03, e); m.s('body', 1 + sin(t * 45) * 0.015, 1.05, 1, e); for (const [, L] of SIDES) m.s('eye' + L, 1.22, 1.22, 1, e); m.r('tip', sin(t * 50) * 0.25, 0, 0, e); },
+    6(m, e, u, t) { [1, 2, 3, 4].forEach(n => m.r('tail' + n, -0.12, sin(t * 13 - n * 0.7) * 0.5, 0, e)); m.r('body', 0.1, 0, sin(u * PI * 2) * 0.24, e); m.r('head', 0, 0, -sin(u * PI * 2) * 0.18, e); },
+    7(m, e, u) { m.lift += sin(u * PI) * 0.2; m.spin += smooth(u) * PI * 2; m.limbs('arm', (a, d, k) => m.r(a, 0, 0, k * 1.35, e)); m.s('head', 1.06, 1.03, 1.06, e); m.s('tip', 1.35, 1.35, 1.35, e); },
+    8(m, e, u, t) { m.limbs('arm', (a, d, k) => { m.r(a, -1.15, -k * 0.5, k * 0.12, e); m.r(d, -0.9, 0, 0, e); }); m.limbs('leg', (a, d, k) => m.r(a, 0, 0, k * 0.24, e)); m.r('body', 0.1, 0, sin(t * 48) * 0.02, e); m.r('head', 0.14, 0, 0, e); m.s('chest', 1.1, 0.97, 1.1, e); }
+};
 
 /* ───────── 부스터 반응 ───────── */
 const zoom = (m, a, lean, lift) => { m.lift += (lift + sin(a * 9) * 0.02) * m.k; m.r('body', lean, 0, sin(a * 7) * 0.05); m.r('head', -lean * 0.86, 0, 0); };

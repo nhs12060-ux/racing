@@ -15,8 +15,8 @@ export class ItemMode {
     constructor(race) {
         this.race = race; this.me = race.me.id; this.base = race.kart.c;
         const E = this.engine = new ItemEngine(race.world, race.ai.len, e => this.event(e));
-        this.mine = E.add(this.me, race.me.name, 'me');
-        race.ai.list.forEach((a, i) => { a.id = 'a' + i; E.add(a.id, a.name, 'ai'); });
+        this.mine = E.add(this.me, race.me.name, 'me', race.power);
+        race.ai.list.forEach((a, i) => { a.id = 'a' + i; E.add(a.id, a.name, 'ai', a.pet); });
         this.ai = new Map(race.ai.list.map(a => [a.id, a]));
         this.pilot = new ItemPilot(E, race.ai, race.level);
         this.view = new ItemView(race.scene, E, race.uniforms, id => this.car(id));
@@ -47,8 +47,9 @@ export class ItemMode {
         const gapOf = r => { const t = E.racers.get(r.st.target); return t ? E.gap(r, t) : 0; };
         const m = this.race.state === 'racing' ? modifiers(st, T, gapOf(this.mine)) : null;
         k.c = m ? Object.assign(this.tuned = this.tuned || {}, b, { top: b.top * m.top, boostTop: b.boostTop * m.top, acc: b.acc * m.acc, boostAcc: b.boostAcc * m.acc, grip: b.grip * m.grip, driftGrip: b.driftGrip * m.grip }) : b;
+        if (this.mine.pet) this.mine.pet.shielded = st.shield > T || st.star > T;                 // 실드·스타와 펫 방어는 겹치지 않는다
         if (st.super > T) k.boostT = Math.max(k.boostT, dt * 1.5);
-        this.ai.forEach((a, id) => { const r = E.racers.get(id); a.mod = a.done ? null : modifiers(r.st, T, gapOf(r)); a.ghost = r.st.ghost > T; if (r.st.super > T) a.boost = Math.max(a.boost, 0.05); });
+        this.ai.forEach((a, id) => { const r = E.racers.get(id); a.mod = a.done ? null : modifiers(r.st, T, gapOf(r)); a.ghost = r.st.ghost > T; if (a.pet) a.pet.shielded = r.st.shield > T || r.st.star > T; if (r.st.super > T) a.boost = Math.max(a.boost, 0.05); });
     }
     /* AI 움직이기: 심판은 직접 몰고, 나머지는 받은 자리로 부드럽게 맞춘다 */
     drive(dt) {
@@ -70,8 +71,8 @@ export class ItemMode {
             f.place(a, dt);
         });
     }
-    aiOut() { const r = (v, n) => Math.round(v * n) / n; return { T: r(this.race.elapsed, 1000), a: this.race.ai.list.map(a => [r(a.s, 10), r(a.lat, 10), r(a.v, 10), a.road, r(a.u, 10), r(a.slip, 100), (a.boost > 0 ? 1 : 0) | (a.drift ? 2 : 0) | (a.mis > 0 ? 4 : 0), a.done ? a.time : 0]) }; }
-    aiFrom(d) { this.race.ai.list.forEach((a, i) => { const v = d.a[i]; if (v) a.net = { T: d.T, s: v[0], lat: v[1], v: v[2], road: v[3], u: v[4], slip: v[5], f: v[6], time: v[7] }; }); }
+    aiOut() { const r = (v, n) => Math.round(v * n) / n; return { T: r(this.race.elapsed, 1000), a: this.race.ai.list.map(a => [r(a.s, 10), r(a.lat, 10), r(a.v, 10), a.road, r(a.u, 10), r(a.slip, 100), (a.boost > 0 ? 1 : 0) | (a.drift ? 2 : 0) | (a.mis > 0 ? 4 : 0), a.done ? a.time : 0, a.pet ? a.pet.n : 0]) }; }
+    aiFrom(d) { this.race.ai.list.forEach((a, i) => { const v = d.a[i]; if (v) a.net = { T: d.T, s: v[0], lat: v[1], v: v[2], road: v[3], u: v[4], slip: v[5], f: v[6], time: v[7] }; if (v && v[8] > (a.petN || 0)) { a.petN = v[8]; this.race.pets.react(a.id, 'skill'); } }); }
 
     /* 모두의 자리를 엔진에 알린다 */
     place() {
@@ -84,7 +85,7 @@ export class ItemMode {
             E.put(id, { x: p.x, y: a.y, z: p.z, dir: p.dir, v: a.v, road: rt.id || 0, i: Math.max(0, i - (rt.off || 0)), lat: a.lat, g: a.s, air: a.air, done: a.done });
         });
         R.remotes.forEach((r, id) => {
-            if (!E.racers.has(id)) E.add(id, r.name, 'net');
+            if (!E.racers.has(id)) E.add(id, r.name, 'net', r.power);
             const p = r.p;
             if (!p) return;
             const s = r.spot && Math.hypot(r.spot.x - p.x, r.spot.z - p.z) < 2.5 ? r.spot.q : W.query(p.x, p.z, p.y);
@@ -124,7 +125,7 @@ export class ItemMode {
         if (!V) return;
         V.on(e);
         const snd = (fn, id) => { const r = E.racers.get(id), v = id === me ? 1 : r ? this.vol(r.x, r.z) : 0; if (v > 0.03) S[fn](v); };
-        if (e.k === 'g') { R.pets.react(e.to, 'get'); if (e.to === me) { S.get(); H.got(e.item); this.mine.ask = 0; } else snd('box', e.to); }
+        if (e.k === 'g') { R.pets.react(e.to, e.lk ? 'skill' : 'get'); if (e.lk) { const r = E.racers.get(e.to); if (r && r.pet) { r.pet.uses++; r.pet.flash = E.T; } } if (e.to === me) { S.get(); H.got(e.item); this.mine.ask = 0; } else snd('box', e.to); }
         else if (e.k === 'u') {
             snd(e.item, e.by);
             if (e.by === me) { this.asked = null; if (e.item === 'super') { R.shake = 0.35; H.flash('#ff7a1a'); } }
@@ -143,7 +144,7 @@ export class ItemMode {
     struck(e, snd) {
         const R = this.race, H = this.hud, k = R.kart, h = HITS[e.a], mine = e.to === this.me, by = e.by === this.me, a = this.ai.get(e.to);
         if (e.r === 'hit') {
-            R.pets.react(e.to, 'hit');
+            R.pets.react(e.to, e.pw ? 'skill' : 'hit');
             snd({ missile: 'boom', bomb: 'boom', bolt: 'bolt', snow: 'crack', ice: 'crack', slick: 'slip' }[e.a], e.to);
             if (mine) {
                 k.s *= h.cut; k.boostT = 0; k.drifting = false; k.shoveX = k.shoveZ = 0;

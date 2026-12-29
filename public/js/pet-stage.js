@@ -4,10 +4,11 @@ import { PETS, unpackPet } from './pet-data.js';
 import { buildPet } from './pet-models.js';
 import { PetMotion } from './pet-motion.js';
 import { ParticleSystem } from './world.js';
+import { PetGlow, skillBits, sparkleRate, rarityColor } from './pet-fx.js';
 
 const { sin, cos, PI, max, min, exp } = Math;
 /* 미리 보기 동작: 이름과 길이(초) */
-export const PREVIEWS = { run: ['주행', 3.6], jump: ['점프', 2.7], boost: ['부스터', 3], get: ['아이템', 1], hit: ['피격', 1.1], cheer: ['완주', 4.8] };
+export const PREVIEWS = { skill: ['능력', 1.5], run: ['주행', 3.6], jump: ['점프', 2.7], boost: ['부스터', 3], get: ['아이템', 1], hit: ['피격', 1.1], cheer: ['완주', 4.8] };
 const CONFETTI = [[1, 0.35, 0.45], [1, 0.85, 0.2], [0.35, 0.9, 0.45], [0.35, 0.65, 1], [0.85, 0.5, 1]];
 
 function canvas(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
@@ -20,6 +21,10 @@ export function createPetStage() {
     const back = new THREE.DirectionalLight(0x8fd0ff, 1.5); back.position.set(3, 2.5, -4);
     scene.add(sun, back);
 
+    /* 희귀도 고리: 희귀할수록 밝고, 전설은 두 겹으로 돈다 */
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    const rings = [0.5, 0.43].map((r, i) => { const m = new THREE.Mesh(new THREE.RingGeometry(r, r + 0.025, 60, 1, 0, PI * (i ? 1.5 : 1.7)).rotateX(-PI / 2), ringMat); m.position.y = 0.012 + i * 0.004; scene.add(m); return m; });
+    let rarity = 1, tint = [1, 1, 1], halo = null;
     /* 받침대 */
     const std = (color, roughness, metalness, extra) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
     const add = (g, m, y, parent = scene) => { const o = new THREE.Mesh(g, m); o.position.y = y; parent.add(o); return o; };
@@ -48,14 +53,26 @@ export function createPetStage() {
             const same = pet && pet.userData.id === id;
             key = k;
             if (pet) pet.userData.dispose();
-            pet = buildPet(id, skin, 0); scene.add(pet);
+            if (halo) halo.dispose();
+            pet = buildPet(id, skin, 0); scene.add(pet); halo = new PetGlow(pet);
+            rarity = PETS[id].rarity; tint = rarityColor(rarity); ringMat.color.fromArray(tint); ringMat.opacity = [0, 0, 0.3, 0.55, 0.8][rarity]; rings[1].visible = rarity > 3;
             if (!same) { motion = null; play = ''; drag = -0.35; spinV = 0; y = 0; }
             const old = motion; motion = new PetMotion(pet);
             if (old) { motion.t = old.t; motion.ph = old.ph; }
+            if (!same && rarity > 2) { motion.play(rarity > 3 ? 'trick' : 'get'); hopIn = 3; }              // 영웅·전설은 등장도 특별하게
             for (let i = 0; i < 12; i++) spark.emit(j() * 1.2, 0.3 + Math.random() * 0.9, j() * 1.2, j() * 0.012, 0.008, j() * 0.012, 34, 0.1, ...PETS[id].trail, 0.9, -0.5, 0);
         },
-        hide() { if (pet) pet.userData.dispose(); pet = motion = null; key = ''; },
-        play(name) { play = name; left = PREVIEWS[name][1]; hopIn = 2.5; if (name === 'get' || name === 'hit') motion.play(name); },
+        hide() { if (halo) halo.dispose(); if (pet) pet.userData.dispose(); pet = motion = halo = null; key = ''; },
+        play(name) {
+            if (!motion) return;
+            hopIn = 3.4;
+            if (PREVIEWS[name]) { play = name; left = PREVIEWS[name][1]; }
+            if (name in motion.once) motion.play(name);
+            if (name === 'skill') { halo.show(); skillBits(pet.userData.id, smoke, smoke, 0, 0, 0, 0.75); }
+        },
+        /* 하트(쓰다듬기)·별(성장) 뿌리기 */
+        hearts(n = 7) { for (let i = 0; i < n; i++) smoke.emit(j() * 0.7, 0.75 + Math.random() * 0.4, 0.2 + j() * 0.3, j() * 0.006, 0.011, 0, 50, 0.1, 1, 0.45, 0.62, 0.95, -0.1, 0); },
+        grow() { this.play('skill'); motion.play('trick'); for (let i = 0; i < 34; i++) { const a = i * 0.6; smoke.emit(cos(a) * 0.55, 0.05 + i * 0.012, sin(a) * 0.55, cos(a) * 0.004, 0.014, sin(a) * 0.004, 58, 0.09, 1, 0.84, 0.3, 1, -0.2, 0); } },
         get playing() { return play; },
         rotate(dx, dy = 0) { drag += dx * 0.011; spinV = dx * 0.35; tilt = max(-0.12, min(0.75, tilt + dy * 0.005)); },
         zoom(k) { zoomTo = max(0.52, min(1.45, zoomTo * k)); },
@@ -75,7 +92,9 @@ export function createPetStage() {
             const run = play === 'run' || play === 'boost', jt = play === 'jump' ? (PREVIEWS.jump[1] - left) % 0.9 : 1, air = jt < 0.62, was = y;
             y = air ? 4 * 0.62 * (jt / 0.62) * (1 - jt / 0.62) : 0;
             Object.assign(inp, { speed: play === 'run' ? 0.75 + 0.35 * min(1, (PREVIEWS.run[1] - left) / 2) : run ? 1.15 : 0, air, vy: air ? (y - was) / dt * 6 : 0, boost: play === 'boost', cheer: play === 'cheer', turn: run ? sin(t * 1.3) * 0.25 : 0 });
-            motion.update(dt, inp);
+            motion.update(dt, inp); halo.update(dt);
+            rings[0].rotation.y = t * 0.7; rings[1].rotation.y = -t * 1.1;
+            if (Math.random() < dt * sparkleRate(rarity) * 2) smoke.emit(j() * 1.3, 0.15 + Math.random() * 1, j() * 0.9, 0, 0.004, 0, 50, 0.055, ...tint, 0.9, -0.3, 0);
             pet.position.y = y;
             fx += dt * (play === 'boost' ? 42 : play === 'cheer' ? 26 : 0);
             while (fx >= 1) {

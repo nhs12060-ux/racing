@@ -3,6 +3,7 @@ import { store } from './store.js';
 import { firebaseConfig } from './firebase-config.js';
 import { CHARS } from './characters.js';
 import { PETS, packPet } from './pet-data.js';
+import { fixGrowth } from './pet-growth.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.14.1/';
 const ROOM_MAX = 8;
@@ -21,12 +22,12 @@ async function isAdmin(user) {
 const cleanName = s => String(s || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 12);
 const fail = msg => { const e = new Error(msg); e.userMessage = msg; return e; };
 
-const newProfile = name => ({ name, coins: 50, trophies: 0, cars: { 1: true, 2: true, 3: true, 4: true, 5: true, 6: true, 13: true }, paints: { 0: true, 1: true }, car: 13, char: 1, login: '', paint: 0, ups: {}, records: {}, itemRecords: {}, pets: { 1: true }, pet: 1, petSkin: {}, petSkins: {} });
+const newProfile = name => ({ name, coins: 50, trophies: 0, cars: { 1: true, 2: true, 3: true, 4: true, 5: true, 6: true, 13: true }, paints: { 0: true, 1: true }, car: 13, char: 1, login: '', paint: 0, ups: {}, records: {}, itemRecords: {}, pets: { 1: true }, pet: 1, petSkin: {}, petSkins: {}, petXp: {}, petLove: {}, petUp: {} });
 /* Realtime Database 는 1,2,3… 키를 배열로 돌려줄 수 있어 항상 객체로 되돌린다 */
 const asMap = v => { const o = {}; if (v) Object.keys(v).forEach(k => { if (v[k] !== null && v[k] !== undefined) o[k] = v[k]; }); return o; };
 function normalize(p, name) {
     const o = Object.assign(newProfile(name), p || {});
-    ['cars', 'paints', 'ups', 'records', 'itemRecords', 'pets', 'petSkin', 'petSkins'].forEach(k => { o[k] = asMap(o[k]); });
+    ['cars', 'paints', 'ups', 'records', 'itemRecords', 'pets', 'petSkin', 'petSkins', 'petXp', 'petLove', 'petUp'].forEach(k => { o[k] = asMap(o[k]); });
     Object.keys(o.ups).forEach(k => { o.ups[k] = asMap(o.ups[k]); });
     [1, 2, 3, 4, 5, 6, 13].forEach(i => { o.cars[i] = true; });
     o.paints[0] = o.paints[1] = o.pets[1] = true;                    // 치즈냥이는 처음부터 함께한다
@@ -37,6 +38,7 @@ function normalize(p, name) {
     if (!o.paints[o.paint]) o.paint = 0;
     if (!CHARS[o.char]) o.char = 1;
     if (o.pet !== 0 && !(PETS[o.pet] && o.pets[o.pet])) o.pet = 1;  // 0: 펫 없이 달리기
+    fixGrowth(o, PETS);
     Object.keys(o.petSkin).forEach(id => { if (!PETS[id] || (o.petSkin[id] && !(PETS[id].skins[o.petSkin[id]] && o.petSkins[`${id}_${o.petSkin[id]}`]))) o.petSkin[id] = 0; });
     return o;
 }
