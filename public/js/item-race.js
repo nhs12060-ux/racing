@@ -9,7 +9,7 @@ import { ITEM_SFX as S } from './item-sfx.js';
 import { HITS } from './item-data.js';
 import { modifiers } from './item-rules.js';
 
-const josa = (w, a, b) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return w + (c >= 0 && c < 11172 && c % 28 ? a : b); };      // 받침에 따라 조사를 고른다
+export const josa = (w, a, b) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return w + (c >= 0 && c < 11172 && c % 28 ? a : b); };      // 받침에 따라 조사를 고른다
 
 export class ItemMode {
     constructor(race) {
@@ -124,7 +124,7 @@ export class ItemMode {
         if (!V) return;
         V.on(e);
         const snd = (fn, id) => { const r = E.racers.get(id), v = id === me ? 1 : r ? this.vol(r.x, r.z) : 0; if (v > 0.03) S[fn](v); };
-        if (e.k === 'g') { if (e.to === me) { S.get(); H.got(e.item); this.mine.ask = 0; } else snd('box', e.to); }
+        if (e.k === 'g') { R.pets.react(e.to, 'get'); if (e.to === me) { S.get(); H.got(e.item); this.mine.ask = 0; } else snd('box', e.to); }
         else if (e.k === 'u') {
             snd(e.item, e.by);
             if (e.by === me) { this.asked = null; if (e.item === 'super') { R.shake = 0.35; H.flash('#ff7a1a'); } }
@@ -143,6 +143,7 @@ export class ItemMode {
     struck(e, snd) {
         const R = this.race, H = this.hud, k = R.kart, h = HITS[e.a], mine = e.to === this.me, by = e.by === this.me, a = this.ai.get(e.to);
         if (e.r === 'hit') {
+            R.pets.react(e.to, 'hit');
             snd({ missile: 'boom', bomb: 'boom', bolt: 'bolt', snow: 'crack', ice: 'crack', slick: 'slip' }[e.a], e.to);
             if (mine) {
                 k.s *= h.cut; k.boostT = 0; k.drifting = false; k.shoveX = k.shoveZ = 0;
@@ -152,6 +153,7 @@ export class ItemMode {
             } else if (by) H.say(`${this.name(e.to)}에게 ${h.label} 명중!`, 'good');
             if (a) { a.v *= h.cut; a.boost = 0; }
         } else if (e.r === 'shield' || e.r === 'star' || e.r === 'ghost') {
+            R.pets.react(e.to, 'hop');
             if (e.r !== 'ghost') snd('block', e.to);
             const how = { shield: '실드로 막았습니다', star: '스타 모드로 막았습니다', ghost: '유령으로 피했습니다' }[e.r];
             if (mine) { H.say(`방어 성공! ${josa(h.label, '을', '를')} ${how}`, 'good'); if (e.r === 'shield') H.flash('#4fc3ff'); }

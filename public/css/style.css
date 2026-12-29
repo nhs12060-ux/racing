@@ -340,3 +340,28 @@ fieldset { border: 0; padding: 0; min-width: 0; } fieldset:disabled { opacity: .
 @media (pointer: fine) and (max-width: 1080px) { .it-side { right: 1.6rem; bottom: 12.6rem; } }
 @media (max-width: 760px) and (orientation: portrait) { .it-prog { width: 13rem; top: 6.6rem; } .it-warn { top: 26rem; font-size: 1rem; } .it-msg { top: 29.8rem; font-size: .95rem; max-width: 94vw; } .it-side { right: 1.2rem; bottom: 18.4rem; } .it-buffs { position: static; } #hud.item .dial { top: 16.4rem; right: 1.2rem; bottom: auto; width: 6rem; height: 6rem; } #hud.item .dial b { font-size: 1.8rem; } #hud.item #minimap { width: 84px; height: 84px; } #hud.item ~ #launch { bottom: 27rem; } }
 @media (prefers-reduced-motion: reduce) { .it-flash.go, .it-warn.near, .it-buff.bad { animation: none; } }
+
+/* ── 펫 ── */
+.btn.b-pet { grid-column: 1 / -1; } .btn.b-pet small { margin-left: .7rem; font-size: .92rem; font-weight: 500; color: #5a6a8c; }
+.rail { display: none; }
+@media (min-width: 1000px) and (min-height: 480px) {
+  .panel.side .rail { display: grid; gap: .55rem; position: absolute; left: 0; top: 50%; transform: translateY(-50%); pointer-events: auto; }
+  .rail button { display: flex; align-items: center; gap: .8rem; min-width: 11.5rem; padding: .85rem 1.4rem .85rem 1.2rem; border-radius: 0 1.1rem 1.1rem 0; background: rgba(20, 34, 72, .82); border: 2px solid rgba(140, 178, 246, .35); border-left: 0; color: #dbe7ff; font-weight: 700; font-size: 1.08rem; transition: padding .15s, background .15s; }
+  .rail i { width: 1.7rem; font-size: 1.3rem; text-align: center; } .rail button:hover { background: rgba(38, 60, 118, .92); }
+  .rail button.on { padding: 1.05rem 2rem 1.05rem 1.5rem; background: linear-gradient(180deg, #ffdd68, #ffbf2e); border-color: #fff3c4; color: #2b1c00; font-weight: 900; font-size: 1.22rem; }
+}
+.pet-top h3 { margin: 0; font-size: 2.1rem; font-weight: 900; line-height: 1.15; } .pet-top p { margin-top: .5rem; font-size: 1.08rem; line-height: 1.5; color: #d8e3fb; }
+.pet-stars { display: flex; align-items: center; gap: .1rem; margin-top: .35rem; font-size: 1.7rem; line-height: 1; color: #ffcb2e; text-shadow: 0 .1rem 0 #a86400; } .pet-stars i { font-style: normal; color: #40527e; text-shadow: none; }
+.pet-stars em { margin-left: .7rem; padding: .25rem .8rem; border-radius: 99px; font-style: normal; font-size: .85rem; font-weight: 900; color: #10192f; text-shadow: none; }
+.pet-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: .65rem; margin: 1rem 0 .4rem; }
+.pet-grid button { position: relative; display: grid; padding: 0; border-radius: 1rem; overflow: hidden; background: radial-gradient(circle at 50% 40%, #4a76c8, #22355f 78%); border: 3px solid #4a6191; transition: transform .12s; }
+.pet-grid button:hover { transform: translateY(-.15rem); border-color: #8fb8ff; } .pet-grid button.on { border-color: #ffd23f; box-shadow: 0 0 0 2px rgba(255, 210, 63, .45), 0 0 1.1rem rgba(255, 210, 63, .4); }
+.pet-grid img { width: 100%; aspect-ratio: 1.22; object-fit: cover; object-position: 50% 45%; display: block; } .pet-grid img:not([src]) { visibility: hidden; } .pet-grid .lock img { filter: brightness(.6) saturate(.75); }
+.pet-grid span { padding: .28rem .2rem .36rem; font-size: .88rem; font-weight: 700; text-align: center; white-space: nowrap; background: rgba(10, 18, 40, .55); }
+.pet-grid button > i { position: absolute; right: .35rem; top: .35rem; display: grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 50%; font-size: .92rem; color: #fff; background: rgba(10, 18, 40, .82); border: 1.5px solid #8fa8dc; }
+.pet-grid b { position: absolute; left: .3rem; top: .3rem; padding: .12rem .5rem; border-radius: 99px; font-size: .74rem; background: #ffd23f; color: #2b1c00; }
+.pet-skins { display: flex; gap: .7rem; } .pet-skins button { position: relative; width: 3.1rem; height: 3.1rem; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 .2rem .5rem rgba(0, 0, 0, .35); } .pet-skins .on { outline: 3px solid #ffd23f; outline-offset: 2px; }
+.pet-skins small { position: absolute; left: 50%; bottom: -.55rem; transform: translateX(-50%); padding: 0 .4rem; border-radius: 99px; background: #141d34; color: #ffd23f; font-size: .74rem; font-weight: 700; }
+.pet-acts { display: grid; grid-template-columns: repeat(6, 1fr); gap: .45rem; } .pet-acts button { padding: .6rem 0; border-radius: .8rem; background: #2f416b; border: 1.5px solid #5b74a8; font-weight: 700; font-size: .95rem; } .pet-acts button:hover { background: #3d5488; } .pet-acts button:active { transform: scale(.95); }
+.pet-skins { margin-bottom: 1rem; } .pet-acts + .note { margin-top: .9rem; }
+@media (max-width: 760px) and (orientation: portrait) { .pet-top h3 { font-size: 1.6rem; } .pet-stars { font-size: 1.3rem; } .pet-acts { grid-template-columns: repeat(3, 1fr); } }

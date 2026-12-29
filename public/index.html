@@ -42,6 +42,7 @@
     <div class="grid">
       <button class="btn" data-open="chars"><i class="fa-solid fa-user-astronaut"></i><span>캐릭터 선택</span></button>
       <button class="btn" data-open="garage"><i class="fa-solid fa-car"></i><span>자동차 선택</span></button>
+      <button class="btn b-pet" data-open="pets"><i class="fa-solid fa-paw"></i><span>펫<small id="b-pet"></small></span><i class="fa-solid fa-chevron-right"></i></button>
       <button class="btn" data-open="upgrade"><i class="fa-solid fa-screwdriver-wrench"></i><span>업그레이드</span></button>
       <button class="btn" data-open="shop"><i class="fa-solid fa-store"></i><span>상점</span></button>
     </div>
@@ -58,6 +59,13 @@
 
 <!-- 창 -->
 <div id="panel" class="panel hide" role="dialog" aria-modal="true">
+  <nav class="rail" id="rail" aria-label="꾸미기">
+    <button data-open="chars"><i class="fa-solid fa-user-astronaut"></i>캐릭터</button>
+    <button data-open="garage"><i class="fa-solid fa-car"></i>카트</button>
+    <button data-open="pets"><i class="fa-solid fa-paw"></i>펫</button>
+    <button data-open="upgrade"><i class="fa-solid fa-screwdriver-wrench"></i>업그레이드</button>
+    <button data-open="shop"><i class="fa-solid fa-store"></i>상점</button>
+  </nav>
   <div class="sheet">
     <header><h2 id="p-title"></h2><span class="chip"><i class="fa-solid fa-coins"></i><b id="p-coin">0</b></span><button id="p-close" aria-label="닫기"><i class="fa-solid fa-xmark"></i></button></header>
     <div id="p-body"></div>

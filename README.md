@@ -62,6 +62,10 @@ npx firebase-tools deploy --only hosting,database --project 내프로젝트ID
 | `js/item-engine.js` · `js/item-rules.js` · `js/item-boxes.js` | 획득·사용·물체 판정 · 방어와 상태 효과 규칙 · 상자 배치 |
 | `js/item-ai.js` · `js/item-net.js` | AI 의 아이템 판단 · 온라인 동기화(심판 방식) |
 | `js/item-models.js` · `js/item-fx.js` · `js/item-hud.js` · `js/item-sfx.js` | 아이템 3D 모델 · 화면 효과 · 칸과 경고 표시 · 효과음 |
+| `js/pet-data.js` | 펫 8종 설정: 이름, 등급, 가격, 설명, 색(스킨) |
+| `js/pet-sculpt.js` · `js/pet-models.js` | 매끈한 관절 모델을 만드는 도구 · 펫 8종의 3D 모델 |
+| `js/pet-motion.js` · `js/pet-follow.js` | 펫 동작 섞기(주행·점프·부스터·획득·피격·완주) · 레이스에서 따라다니기와 온라인 표시 |
+| `js/pet-stage.js` | 펫 선택 화면의 큰 모델과 목록 그림 |
 | `js/lobby.js` · `js/main.js` | 메인 화면 3D 배경 · 메뉴와 보상 |
 | `js/backend.js` | Firebase / 오프라인 저장, 멀티 방 |
 | `database.rules.json` | 데이터베이스 보안 규칙 |

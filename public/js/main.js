@@ -9,8 +9,12 @@ import { CHARS, CHAR_IDS, setCharEnv } from './characters.js';
 import { setWorldEnv } from './world.js';
 import { createLobby } from './lobby.js';
 import { Race, fmt, drawTrack } from './race.js';
+import { josa } from './item-race.js';
 import { LEVELS, makeCast } from './ai.js';
 import { REWARD, RACERS } from './item-data.js';
+import { PETS, PET_IDS, RARITY, SKIN_PRICE, packPet } from './pet-data.js';
+import { setPetEnv } from './pet-models.js';
+import { createPetStage, petIcon, PREVIEWS } from './pet-stage.js';
 import { isMobile, bindTouch, onKey, clearInput, setItemKeys } from './input.js';
 import { SFX } from './audio.js';
 
@@ -20,7 +24,7 @@ const css = c => '#' + (c >>> 0).toString(16).padStart(6, '0');
 const won = n => Number(n).toLocaleString('ko-KR');
 
 let baseRatio = 1, ratio = 1, slow = 0, frames = 0;
-let renderer, lobby, race = null, room = null, panel = '', lastRace = null, seenRace = 0;
+let renderer, lobby, petStage, race = null, room = null, panel = '', lastRace = null, seenRace = 0;
 const ui = { map: store.get('map', 11), mode: store.get('mode', 'ai:beginner'), item: store.get('item', false), upCar: 0, rank: 11 };
 if (!MAPS[ui.map]) ui.map = 11;
 
@@ -72,6 +76,8 @@ function refresh() {
     $('pick').querySelector('b').textContent = MAPS[rec].name;
     mapThumb($('pick').querySelector('canvas'), rec);
     lobby.setCar(p.car, paintColor(p.car, p.paint), p.char);
+    lobby.setPet(packPet(p));
+    $('b-pet').textContent = p.pet ? PETS[p.pet].name + ' 장착 중' : '장착 안 함';
     $('b-login').textContent = backend.guest ? '로그인' : backend.admin ? '관리자' : '내 계정';
 }
 const shots = {};                                              // 신규 코스는 실제 게임 화면을 썸네일로 쓴다 (img/maps)
@@ -90,17 +96,20 @@ function mapThumb(cv, id) {
 }
 
 /* ───────── 창 ───────── */
-const TITLES = { play: '게임 시작', chars: '캐릭터 선택', garage: '자동차 선택', shop: '상점', upgrade: '카트 업그레이드', settings: '설정', ranking: '랭킹', room: '멀티 레이스', account: '계정' };
+const TITLES = { play: '게임 시작', chars: '캐릭터 선택', garage: '자동차 선택', shop: '상점', upgrade: '카트 업그레이드', pets: '펫', settings: '설정', ranking: '랭킹', room: '멀티 레이스', account: '계정' };
 const body = $('p-body');
 function open(name) {
     panel = name;
     $('p-title').textContent = TITLES[name];
-    const side = name === 'chars' || name === 'garage' || name === 'shop' || name === 'upgrade';
+    const side = name === 'chars' || name === 'garage' || name === 'shop' || name === 'upgrade' || name === 'pets';
     $('panel').classList.toggle('side', side);
     $('panel').classList.remove('hide');
     $('home').classList.toggle('hide', side);
     lobby.setView(name === 'chars' ? 'char' : side ? 'garage' : 'home');
     if (name === 'chars') ui.char = backend.profile.char;
+    if (name !== 'pets') petStage.hide();
+    if (name === 'pets') { ui.pet = backend.profile.pet || 1; ui.petSkin = backend.profile.petSkin[ui.pet] || 0; }
+    $('rail').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.open === name));
     if (name === 'upgrade') ui.upCar = backend.profile.car;
     if (side) { ui.look = { car: backend.profile.car, paint: backend.profile.paint }; ui.mix = { mode: 'b', picks: [] }; }
     render();
@@ -111,6 +120,7 @@ function close() {
     panel = '';
     $('panel').classList.add('hide');
     $('home').classList.remove('hide');
+    petStage.hide();
     lobby.setView('home');
     refresh();
 }
@@ -135,6 +145,19 @@ const VIEWS = {
         body.innerHTML = `<h3>${c.name}</h3><dl class="info"><dt>포지션</dt><dd>${c.role}</dd><dt>특징</dt><dd>${c.trait}</dd><dt>컬러</dt><dd>${c.tone}</dd><dt>효과</dt><dd>${c.effect}</dd></dl>
             <div class="cars">${CHAR_IDS.map(i => `<button class="carc ${i === id ? 'on' : ''}" data-act="char:${i}"><i style="background:${css(CHARS[i].color)}"></i><b>${CHARS[i].name}</b><small>${CHARS[i].role} · ${CHARS[i].trait}</small><em>${backend.profile.char === i ? '사용 중' : ''}</em></button>`).join('')}</div>
             <div class="foot"><button class="act wide main" data-act="pickchar" ${using ? 'disabled' : ''}>${using ? '지금 쓰는 캐릭터입니다' : c.name + ' 선택하기'}</button></div>`;
+    },
+    pets() {
+        const p = backend.profile, id = ui.pet, P = PETS[id], own = !!p.pets[id], sk = ui.petSkin, ownSkin = !sk || !!p.petSkins[id + '_' + sk], on = p.pet === id && (p.petSkin[id] || 0) === sk;
+        const price = (own ? 0 : P.price) + (ownSkin ? 0 : SKIN_PRICE[P.rarity]), poor = !backend.canPay(price), coin = '<i class="fa-solid fa-coins"></i>';
+        petStage.show(id, sk);
+        const label = !own ? '데려오기' : `${P.skins[sk].name} 색 얻기`;
+        body.innerHTML = `<div class="pet-top"><h3>${P.name}</h3><div class="pet-stars" role="img" aria-label="${RARITY[P.rarity].name} 등급, 별 ${P.rarity}개">${'★'.repeat(P.rarity)}<i>${'★'.repeat(4 - P.rarity)}</i><em style="background:${RARITY[P.rarity].color}">${RARITY[P.rarity].name}</em></div><p>${P.desc}</p></div>
+            <div class="pet-grid">${PET_IDS.map(i => `<button data-act="pet:${i}" class="${i === id ? 'on' : ''}${p.pets[i] ? '' : ' lock'}" aria-label="${PETS[i].name}${p.pets[i] ? '' : ', 잠김'}"><img alt="" data-pet="${i * 10 + (i === id ? sk : p.petSkin[i] || 0)}">${p.pets[i] ? '' : '<i class="fa-solid fa-lock"></i>'}${p.pet === i ? '<b>장착 중</b>' : ''}<span>${PETS[i].name}</span></button>`).join('')}</div>
+            <h3>색상 · ${P.skins[sk].name}</h3><div class="pet-skins">${P.skins.map((s, i) => `<button data-act="petskin:${i}" class="${i === sk ? 'on' : ''}" title="${s.name}" aria-label="${s.name}" style="background:${s.dot}">${!i || p.petSkins[id + '_' + i] ? '' : `<small>${SKIN_PRICE[P.rarity]}</small>`}</button>`).join('')}</div>
+            <h3>움직임 미리 보기</h3><div class="pet-acts">${Object.entries(PREVIEWS).map(([k, [n]]) => `<button data-act="petact:${k}">${n}</button>`).join('')}</div>
+            <p class="note">${p.pet ? `지금 함께하는 펫: <b>${PETS[p.pet].name}</b>` : '지금은 펫 없이 달립니다'} · 스피드전과 아이템전, 온라인에서 모두 따라다니며 주행 성능에는 영향이 없습니다. 왼쪽 펫은 끌어서 돌리고 휠이나 두 손가락으로 확대할 수 있습니다.</p>
+            <div class="foot"><button class="act wide ${on ? 'ghost' : 'gold'}" data-act="petgo" ${price && poor ? 'disabled' : ''}>${on ? '해제하기' : !price ? '장착하기' : poor ? `코인이 ${won(price - p.coins)}개 부족합니다` : `${coin} ${won(price)} 코인으로 ${label}`}</button></div>`;
+        petThumbs();
     },
     garage() { carPanel(false); },
     shop() { carPanel(true); },
@@ -264,7 +287,31 @@ function carPanel(shop) {
         <div class="foot"><button class="act wide ${need ? 'gold' : 'main'}" data-act="take" ${!backend.canPay(need) || using ? 'disabled' : ''}>${using ? '지금 타는 차입니다' : need ? (!backend.canPay(need) ? `코인이 ${won(need - p.coins)}개 부족합니다` : `${won(need)} 코인으로 구입하고 타기`) : '이 차 타기'}</button></div>`;
 }
 
+/* 펫 그림은 한 프레임에 하나씩 찍어 화면이 멈추지 않게 한다 */
+let thumbT = 0;
+function petThumbs() {
+    clearTimeout(thumbT);
+    const next = body.querySelector('img[data-pet]:not([src])');
+    if (!next || panel !== 'pets') return;
+    next.src = petIcon(renderer, Number(next.dataset.pet));
+    thumbT = setTimeout(petThumbs, 0);
+}
+
 const ACT = {
+    pet(v) { ui.pet = Number(v); ui.petSkin = backend.profile.petSkin[ui.pet] || 0; const y = body.scrollTop; render(); body.scrollTop = y; },
+    petskin(v) { ui.petSkin = Number(v); const y = body.scrollTop; render(); body.scrollTop = y; },
+    petact(v) { petStage.play(v); },
+    petgo() {
+        const p = backend.profile, id = ui.pet, P = PETS[id], sk = ui.petSkin, key = id + '_' + sk, own = p.pets[id], ownSkin = !sk || p.petSkins[key];
+        if (p.pet === id && (p.petSkin[id] || 0) === sk) { p.pet = 0; toast('펫을 쉬게 했습니다.'); } else {
+            if (!backend.pay((own ? 0 : P.price) + (ownSkin ? 0 : SKIN_PRICE[P.rarity]))) return;
+            p.pets[id] = true; if (sk) p.petSkins[key] = true;
+            p.pet = id; p.petSkin[id] = sk;
+            petStage.play('get'); toast(own ? `이제 ${josa(P.name, '과', '와')} 함께 달립니다!` : `${josa(P.name, '을', '를')} 데려왔습니다!`);
+        }
+        backend.save(); refresh(); SFX.pad();
+        const y = body.scrollTop; render(); body.scrollTop = y;
+    },
     map(v) { ui.map = Number(v); store.set('map', ui.map); const y = body.scrollTop; render(); body.scrollTop = y; },
     race() { goFull(); start({ mode: ui.mode.split(':')[0], level: ui.mode.split(':')[1], map: ui.map, item: ui.item }); },
     rule(v) { ui.item = v === '1'; store.set('item', ui.item); render(); body.scrollTop = 0; },
@@ -365,6 +412,7 @@ document.addEventListener('pointerlockchange', () => {
 $('view').addEventListener('click', () => holdCursor(false));
 function start(opt) {
     lastRace = opt;
+    petStage.hide();
     $('panel').classList.add('hide');
     $('home').classList.add('hide');
     $('result').classList.add('hide');
@@ -377,7 +425,7 @@ function start(opt) {
             if (opt.mode === 'multi' && !room) throw new Error('방이 닫혔습니다');
             race = new Race({
                 ...opt, room, renderer, best: (opt.item ? p.itemRecords : p.records)[opt.map], toast, now: () => backend.now(),
-                me: { id: backend.uid, name: p.name, car: p.car, char: p.char, paint: p.paint, ups: p.ups[p.car] || {} },
+                me: { id: backend.uid, name: p.name, car: p.car, char: p.char, paint: p.paint, ups: p.ups[p.car] || {}, pet: packPet(p) },
                 onFinish: t => finished(race, t)
             });
             setItemKeys(!!opt.item);
@@ -489,11 +537,19 @@ $('avatar-file').onchange = async e => {
         drawAvatar();
     } catch { toast('이 사진은 열 수 없습니다. JPG나 PNG로 시도해 주세요.', true); }
 };
-// 차를 끌어서 돌려 보기
-let dragX = null;
-$('view').addEventListener('pointerdown', e => { dragX = e.clientX; });
-window.addEventListener('pointermove', e => { if (dragX !== null && !race) { lobby.rotate(e.clientX - dragX); dragX = e.clientX; } });
-window.addEventListener('pointerup', () => { dragX = null; });
+// 차·펫을 끌어서 돌려 보기 (펫은 두 손가락이나 휠로 확대)
+let dragX = null, dragY = 0, pinch = 0;
+const touches = new Map(), spread = () => { const [a, b] = [...touches.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+$('view').addEventListener('pointerdown', e => { dragX = e.clientX; dragY = e.clientY; touches.set(e.pointerId, [e.clientX, e.clientY]); if (touches.size === 2) pinch = spread(); });
+window.addEventListener('pointermove', e => {
+    if (dragX === null || race) return;
+    if (touches.has(e.pointerId)) touches.set(e.pointerId, [e.clientX, e.clientY]);
+    if (panel !== 'pets') { lobby.rotate(e.clientX - dragX); dragX = e.clientX; return; }
+    if (touches.size === 2) { const d = spread(); if (pinch > 0 && d > 0) petStage.zoom(pinch / d); pinch = d; return; }
+    petStage.rotate(e.clientX - dragX, e.clientY - dragY); dragX = e.clientX; dragY = e.clientY;
+});
+['pointerup', 'pointercancel'].forEach(n => window.addEventListener(n, e => { touches.delete(e.pointerId); const [p] = touches.values(); dragX = p ? p[0] : null; if (p) dragY = p[1]; }));
+$('view').addEventListener('wheel', e => { if (panel === 'pets') { e.preventDefault(); petStage.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.0022)); } }, { passive: false });
 
 /* ───────── 렌더링 ───────── */
 function applyQuality() {
@@ -502,7 +558,7 @@ function applyQuality() {
     ratio = baseRatio;
     renderer.setPixelRatio(ratio);
     renderer.shadowMap.enabled = hi;
-    [lobby && lobby.scene, race && race.scene].forEach(s => s && s.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); }));
+    [lobby && lobby.scene, petStage && petStage.scene, race && race.scene].forEach(s => s && s.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); }));
     resize();
 }
 function resize() {
@@ -519,6 +575,11 @@ function adapt(ms) {
     const next = avg > 23 ? Math.max(0.7, ratio * 0.82) : avg < 14 ? Math.min(baseRatio, ratio * 1.1) : ratio;
     if (Math.abs(next - ratio) > 0.01) { ratio = next; renderer.setPixelRatio(ratio); if (race) race.resize(innerWidth, innerHeight); }
 }
+/* 오른쪽(세로 화면은 아래쪽) 창에 가려지지 않은 자리 */
+function petArea() {
+    const b = $('panel').querySelector('.sheet').getBoundingClientRect(), w = innerWidth, h = innerHeight;
+    return b.width > w * 0.8 ? { x: 0, y: 0, w, h: Math.max(80, b.top) } : { x: 0, y: 0, w: Math.max(80, b.left), h };
+}
 let last = 0;
 function frame(now) {
     requestAnimationFrame(frame);
@@ -526,6 +587,7 @@ function frame(now) {
     const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
     last = now;
     if (race) { race.tick(dt, now); if (race) { race.camera.updateProjectionMatrix(); renderer.render(race.scene, race.camera); } }
+    else if (panel === 'pets') { petStage.update(dt, innerWidth, Math.max(1, innerHeight), petArea()); renderer.render(petStage.scene, petStage.camera); }
     else { lobby.update(dt, innerWidth / Math.max(1, innerHeight)); renderer.render(lobby.scene, lobby.camera); }
 }
 
@@ -535,8 +597,9 @@ async function boot() {
     renderer.toneMapping = THREE.NoToneMapping;
     const pm = new THREE.PMREMGenerator(renderer);
     const env = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-    setCarEnv(env); setCharEnv(env); setWorldEnv(env);
+    setCarEnv(env); setCharEnv(env); setWorldEnv(env); setPetEnv(env);
     lobby = createLobby();
+    petStage = createPetStage();
     applyQuality();
     addEventListener('resize', resize);
     bindTouch(); muteIcon(); drawAvatar();
@@ -558,5 +621,5 @@ boot().catch(e => {
     $('loading').innerHTML = `<p>${/WebGL/i.test(e.message) ? '이 기기나 브라우저에서 3D 그래픽(WebGL)을 쓸 수 없습니다.' : '게임을 시작하지 못했습니다. 새로고침해 주세요.'}<br><small>${esc(e.message)}</small></p>`;
 });
 // 개발·테스트용
-export const debug = { get race() { return race; }, get room() { return room; }, get renderer() { return renderer; }, start, lobby: () => lobby, backend, open, close, goHome };
+export const debug = { get race() { return race; }, get room() { return room; }, get renderer() { return renderer; }, start, lobby: () => lobby, stage: () => petStage, backend, open, close, goHome };
 if (location.hostname === 'localhost') window.kart = debug;

@@ -3,6 +3,11 @@ import * as THREE from 'three';
 import { buildArch, chevronTex, checkerTex, canvasTex, mergeParts, treeParts, P } from './world.js';
 import { buildCar } from './cars.js';
 import { buildCharacter } from './characters.js';
+import { unpackPet } from './pet-data.js';
+import { buildPet } from './pet-models.js';
+import { PetMotion } from './pet-motion.js';
+
+const REST = { speed: 0, air: false, vy: 0, boost: false, cheer: false, turn: 0 };
 
 export function createLobby() {
     const scene = new THREE.Scene();
@@ -123,6 +128,7 @@ export function createLobby() {
         inst.frustumCulled = false; scene.add(inst); trees.push(inst);
     });
 
+    let pet = null, petMove = null, petKey = 0, petHop = 3;
     let car = null, hero = null, heroId = 0, key = '', drag = 0, view = 'home', t = 0, cut = false;   // cut: 카메라가 캐릭터를 뚫고 지나가지 않게 바로 옮긴다
     const cur = { pos: new THREE.Vector3(0, 3.6, -9), look: new THREE.Vector3(0, 2, 0) };
     const goal = { pos: new THREE.Vector3(), look: new THREE.Vector3() };
@@ -137,6 +143,17 @@ export function createLobby() {
             car.visible = view !== 'char';
             scene.add(car);
         },
+        /* 메인 화면에서 차 옆에 앉아 기다리는 펫 */
+        setPet(packed) {
+            if (petKey === packed) return;
+            petKey = packed;
+            if (pet) { pet.userData.dispose(); pet = petMove = null; }
+            const p = unpackPet(packed);
+            if (!p) return;
+            pet = buildPet(p.id, p.skin, 1); petMove = new PetMotion(pet);
+            pet.scale.setScalar(1.75); pet.position.set(3.35, 0, 1.5); pet.rotation.y = 2.9; pet.visible = view === 'home';
+            scene.add(pet);
+        },
         /* 캐릭터 고르기 화면에 서 있는 모습 */
         setHero(id) {
             if (heroId === id) return;
@@ -146,7 +163,7 @@ export function createLobby() {
             hero.scale.setScalar(1.9); hero.position.y = 1.2; hero.visible = view === 'char';
             scene.add(hero);
         },
-        setView(v) { if ((v === 'char') !== (view === 'char')) cut = true; view = v; drag = 0; if (car) car.visible = v !== 'char'; if (hero) hero.visible = v === 'char'; },
+        setView(v) { if ((v === 'char') !== (view === 'char')) cut = true; view = v; drag = 0; if (car) car.visible = v !== 'char'; if (hero) hero.visible = v === 'char'; if (pet) pet.visible = v === 'home'; },
         rotate(dx) { drag += dx * 0.01; },
         update(dt, aspect) {
             t += dt;
@@ -172,6 +189,7 @@ export function createLobby() {
             camera.position.copy(cur.pos); camera.lookAt(cur.look);
             if (camera.aspect !== aspect) { camera.aspect = aspect; camera.updateProjectionMatrix(); }
             clouds.forEach((c, i) => { c.position.x += dt * (0.5 + i * 0.08); if (c.position.x > 460) c.position.x = -460; });
+            if (pet && pet.visible) { if ((petHop -= dt) < 0) { petHop = 4 + Math.random() * 3; petMove.play('hop'); } petMove.update(dt, REST); }
             if (car) {
                 car.userData.animate(dt, { speed: 0, steer: view === 'garage' ? 0.35 : Math.sin(t * 0.8) * 0.15, roll: 0, pitch: Math.sin(t * 34) * 0.0012, brake: Math.sin(t * 1.4) > 0.7, boost: false });
                 car.position.y = Math.sin(t * 30) * 0.004;

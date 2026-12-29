@@ -8,6 +8,7 @@ import { AiField } from './ai.js';
 import { readInput, clearInput, isMobile } from './input.js';
 import { SFX } from './audio.js';
 import { ItemMode } from './item-race.js';
+import { PetField } from './pet-follow.js';
 import { RACERS } from './item-data.js';
 
 const LAUNCH = 0.7;          // 출발 전 이 시간(초) 안에 가속을 누르면 스타트 부스터
@@ -67,6 +68,10 @@ export class Race {
         this.kart = createKart(carStats(this.me.car, fair ? {} : this.me.ups, this.me.char), this.world.spawn(slot));
         this.car = buildCar(this.me.car, paintColor(this.me.car, this.me.paint), this.me.char);
         this.scene.add(this.car);
+
+        /* 펫: 카트 상태를 읽어 따라다니기만 한다 (물리·충돌과 무관) */
+        this.pets = new PetField(this);
+        this.pets.add(this.me.id, this.me.pet, h => { const k = this.kart; h.x = k.x; h.y = k.y; h.z = k.z; h.yaw = k.yaw; h.dir = k.dir; h.s = k.s; h.air = !!k.air; h.vy = k.vy || 0; h.boost = k.boostT > 0; h.done = this.state === 'finished'; }, true);
 
         this.ai = null;
         if (this.mode === 'ai') {
@@ -146,6 +151,7 @@ export class Race {
         if (this.items) this.items.draw(dt, this.camera);
         this.effects(dt);
         this.moveCamera(dt, inp);
+        this.pets.update(dt, this.camera);
         this.world.update(now, dt, this.camera, k);
         const race = this.state === 'racing';
         SFX.engineUpdate(this.state === 'countdown' ? (this.launchAt !== undefined ? 0.7 : 0.15) : Math.min(1.7, Math.abs(k.s) / k.c.top), k.boostT > 0, true);
@@ -178,10 +184,10 @@ export class Race {
 
     event(e, v) {
         const k = this.kart;
-        if (e === 'wall') { SFX.hit(); this.shake = Math.min(1, v / 40); this.burst(k.x, k.y + 0.8, k.z, [1, 0.8, 0.35], 10, 0.28); }
+        if (e === 'wall') { if (v > 14) this.pets.react(this.me.id, 'hit'); SFX.hit(); this.shake = Math.min(1, v / 40); this.burst(k.x, k.y + 0.8, k.z, [1, 0.8, 0.35], 10, 0.28); }
         else if (e === 'bump') { SFX.hit(); this.shake = 0.35; this.burst(k.x, k.y + 0.8, k.z, [1, 1, 0.7], 6, 0.2); }
         else if (e === 'boost') { SFX.boost(); this.shake = 0.3; }
-        else if (e === 'charge') { SFX.charge(); this.toast('부스터 충전 완료!'); }
+        else if (e === 'charge') { this.pets.react(this.me.id, 'get'); SFX.charge(); this.toast('부스터 충전 완료!'); }
         else if (e === 'jump') SFX.jump();
         else if (e === 'land') { SFX.land(v / 60); this.shake = Math.min(0.6, v / 60); for (let i = 0; i < 10; i++) { const a = Math.random() * 6.28; this.smoke.emit(k.x + Math.cos(a), k.y + 0.3, k.z + Math.sin(a), Math.cos(a) * 0.18, 0.06, Math.sin(a) * 0.18, 30, 2.2, 0.85, 0.82, 0.78, 0.45, 2, 0); } }
         else if (e === 'respawn') { this.snapCamera(); this.skid.lift(); }
@@ -329,7 +335,7 @@ export class Race {
             let p;
             if (b && t >= a.t) {
                 const u = Math.min(1, (t - a.t) / Math.max(1, b.t - a.t)), m = (q, w) => q + (w - q) * u;
-                p = { x: m(a.x, b.x), y: m(a.y, b.y), z: m(a.z, b.z), w: a.w + wrap(b.w - a.w) * u, d: a.d + wrap(b.d - a.d) * u, s: m(a.s, b.s), g: b.g, f: b.f };
+                p = { x: m(a.x, b.x), y: m(a.y, b.y), z: m(a.z, b.z), w: a.w + wrap(b.w - a.w) * u, d: a.d + wrap(b.d - a.d) * u, s: m(a.s, b.s), g: b.g, f: b.f, pa: b.pa, pu: b.pu };
             } else {                                                 // 새 정보가 늦으면 잠깐만 앞으로 예측
                 const e = Math.max(0, Math.min(0.35, (t - a.t) / 1000));
                 p = { ...a, x: a.x + Math.sin(a.d) * a.s * e, z: a.z + Math.cos(a.d) * a.s * e };
@@ -355,12 +361,13 @@ export class Race {
                 r = { name: pl.name, car: pl.car, buf: [], last: 0, p: { x: sp.x, y: sp.y, z: sp.z, w: sp.angle, d: sp.angle, s: 0, g: 0, f: 0 }, mesh: this.addRival(pl.car, paintColor(CARS[pl.car] ? pl.car : 1, pl.paint), pl.name, pl.char) };
                 r.mesh.position.set(sp.x, sp.y, sp.z); r.mesh.rotation.y = sp.angle;
                 this.remotes.set(id, r);
+                this.pets.add(id, pl.pet, h => { const p = r.p; h.show = !!p && !r.gone; if (!p) return; h.x = p.x; h.y = p.y; h.z = p.z; h.yaw = p.w; h.dir = p.d; h.s = p.s; h.boost = !!(p.f & 2); h.done = !!r.done; h.th = p.pa === undefined ? null : p.pa; h.up = p.pu || 0; });
             }
             if (pl.race === this.raceNo && pl.time) { r.done = true; r.time = pl.time; }
             const s = state[id];
             if (s && s.n === this.raceNo && s.t > r.last) { r.last = s.t; r.buf.push(s); if (r.buf.length > 12) r.buf.shift(); }
         });
-        this.remotes.forEach((r, id) => { if (!players[id] && !r.left) { r.left = true; this.scene.remove(r.mesh); if (!r.done) { r.p = null; this.remotes.delete(id); } } });
+        this.remotes.forEach((r, id) => { if (!players[id] && !r.left) { r.left = true; this.pets.remove(id); this.scene.remove(r.mesh); if (!r.done) { r.p = null; this.remotes.delete(id); } } });
     }
     send(dt) {
         this.syncT -= dt;
@@ -371,6 +378,8 @@ export class Race {
             n: this.raceNo, t: Math.round(this.now()), x: r(k.x), y: r(k.y), z: r(k.z), w: r(wrap(k.yaw), 1000), d: r(wrap(k.dir), 1000), s: r(k.s, 10),
             g: r(this.prog(), 1000), f: (k.drifting ? 1 : 0) | (k.boostT > 0 ? 2 : 0) | (this.braking ? 4 : 0)
         };
+        const lane = this.pets.lane(this.me.id);                     // 내 펫이 카트의 어느 쪽에 얼마나 떠 있는지
+        if (lane) { pack.pa = lane[0]; pack.pu = lane[1]; }
         if (this.items) this.room.patch({ ...pack, ...this.items.net.out() }); else this.room.sync(pack);
     }
 
@@ -501,6 +510,7 @@ export class Race {
         this.showLaunch(false);
         $('wrong').classList.add('hide');
         $('hud').classList.remove('boost', 'drift');
+        this.pets.dispose();
         disposeTree(this.scene);
     }
 }
