@@ -197,7 +197,7 @@ export function buildTemple({ scene, cfg, F, main, roads, clear, env, lod, rnd, 
     for (let k = 0; k < 620; k++) { const a = rnd() * 6.28, r = Math.sqrt(rnd()) * 1300; puffs.push([Math.cos(a) * r, -6 + rnd() * 10, Math.sin(a) * r, 22 + rnd() * 34, 0.42]); }
     for (let k = 0; k < 190; k++) { const a = rnd() * 6.28, r = 1330 + rnd() * 300; puffs.push([Math.cos(a) * r, rnd() * 46, Math.sin(a) * r, 80 + rnd() * 90, 0.62]); }     // 지평선의 뭉게구름
     const cloudM = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x7fa6d8, emissiveIntensity: 0.32, roughness: 1 });
-    scatter(scene, new THREE.SphereGeometry(1, 14, 10), cloudM, puffs.map(([x, y, z, s, k]) => ({ m: M(x, y, z, s, s * k, s * (0.8 + rnd() * 0.4), rnd() * 6), c: C(0xffffff).multiplyScalar(0.93 + rnd() * 0.07) })), 1e9, null, 500);
+    scatter(scene, new THREE.SphereGeometry(1, 11, 7), cloudM, puffs.map(([x, y, z, s, k]) => ({ m: M(x, y, z, s, s * k, s * (0.8 + rnd() * 0.4), rnd() * 6), c: C(0xffffff).multiplyScalar(0.93 + rnd() * 0.07) })), 1e9, null, 500);
 
     // 도로 옆면의 금테
     const trim = new THREE.MeshStandardMaterial({ color: GOLD, roughness: 0.3, metalness: 0.75, envMap: env, side: THREE.DoubleSide });

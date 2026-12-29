@@ -27,6 +27,23 @@ function eyes(S, x, y, a, b, { iris, tilt = 0, spark = 1, key = 'eye', low = 0.2
         if (S.lod < 2) S.decal(n, 'hi', x * s + a * 0.34, y - b * 0.42, oval(a * 0.16 * spark, b * 0.13 * spark), { lift: 0.0265, dome: 0.001 });
     });
 }
+/* 둥근 안구. 머리 굴곡에 눌리지 않게 제 곡면을 따로 갖고, 그 위에 눈동자와 빛을 얹는다. c: 가운데, r: 반지름, yaw: 바깥을 보는 각 */
+function eyeballs(S, [x, y, z], [a, b, c], yaw, layers) {
+    const n = [28, 18, 10][S.lod], R = S.lod === 2 ? 2 : 5;
+    const cap = (u0, v0, ru, rv, lift) => {                  // 안구 겉면을 따라 휘는 타원 한 장
+        const pos = [], nor = [], idx = [], k = 1 + lift, put = (u, v) => { const w = Math.sqrt(max(0.02, 1 - u * u - v * v)), l = Math.hypot(u / a, v / b, w / c); pos.push(u * a * k, v * b * k, w * c * k + lift * 0.02); nor.push(u / a / l, v / b / l, w / c / l); };
+        put(u0, v0);
+        for (let r = 1; r <= R; r++) for (let i = 0; i < n; i++) put(u0 + cos(i / n * PI * 2) * ru * r / R, v0 + sin(i / n * PI * 2) * rv * r / R);
+        for (let i = 0; i < n; i++) { const j = (i + 1) % n; idx.push(0, 1 + i, 1 + j); for (let r = 0; r < R - 1; r++) { const p = 1 + r * n + i, q = 1 + r * n + j; idx.push(p, p + n, q + n, p, q + n, q); } }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
+        return g;
+    };
+    S.pair((s, L) => {
+        S.bone('eye' + L, x * s, y, z, 'head');
+        S.geo('eye' + L, 'eye', new THREE.SphereGeometry(1, n, [20, 14, 8][S.lod]).scale(a, b, c), x * s, y, z, 0, yaw * s, 0);
+        layers.forEach(([key, u, v, ru, rv, mirror], i) => { if (S.lod === 2 && i > 3) return; S.geo('eye' + L, key, cap(mirror ? u * s : u, v, ru, rv, 0.012 + i * 0.012), x * s, y, z, 0, yaw * s, 0); });
+    });
+}
 /* 벌린 입: 움직임 쪽에서 크기를 바꾼다 */
 function mouth(S, y, a, b, { lift = 0.005, key = 'mouth' } = {}) {
     S.bone('mouth', ...S.front(0, y), 'head');
@@ -88,31 +105,38 @@ export const MODELS = {
 
     /* 아기 드래곤 */
     2: {
-        pal: { base: [0xd9282c, 0.5], dark: [0x8f1520, 0.55], cream: [0xffd48c, 0.6], horn: [0x4a2a2c, 0.45], hornb: [0xf6d9a4, 0.5], wing: [0xa3182c, 0.55], spike: [0x7d1420, 0.5], iris: [0x2f8df0, 0.2, 0.3], claw: [0xfff1d2, 0.4], line: [0x9a5a30, 0.6] },
+        pal: { base: [0xd9282c, 0.5], dark: [0x8f1520, 0.55], cream: [0xffd48c, 0.6], horn: [0x4a2a2c, 0.45], hornb: [0xf6d9a4, 0.5], wing: [0xa3182c, 0.55], spike: [0x7d1420, 0.5], iris: [0x1668d8, 0.25, 0.25], glint: [0x63c4ff, 0.25, 0.45], claw: [0xfff1d2, 0.4], line: [0x9a5a30, 0.6], blush: [0xff7d5c, 0.6] },
         draw(S) {
             spine(S, [0, 0.19, -0.01], [0, 0.33, 0], [0, 0.44, 0.02]);
             S.ball('head', 'base', [0, 0.65, 0.01], [0.225, 0.205, 0.205], 0.05);
             S.ball('head', 'base', [0, 0.575, 0.175], [0.145, 0.088, 0.11], 0.09);
             S.ball('head', 'cream', [0, 0.525, 0.165], [0.135, 0.05, 0.105], 0.03);
-            S.pair(s => { S.ball('head', 'base', [0.055 * s, 0.63, 0.255], [0.034, 0.026, 0.03], 0.04); S.ball('head', 'base', [0.115 * s, 0.755, 0.12], [0.068, 0.03, 0.06], 0.05, [0, 0, 0.25 * s]); });
+            S.pair(s => { S.ball('head', 'base', [0.055 * s, 0.63, 0.255], [0.034, 0.026, 0.03], 0.04); S.ball('head', 'base', [0.112 * s, 0.775, 0.1], [0.07, 0.026, 0.055], 0.06, [0, 0, 0.1 * s]); });
             S.ball('chest', 'base', [0, 0.34, 0], [0.125, 0.12, 0.115], 0.07);
             S.ball('body', 'base', [0, 0.215, -0.01], [0.165, 0.135, 0.15], 0.09);
             S.pair((s, L) => {
-                S.bone('ear' + L, 0.2 * s, 0.665, -0.03, 'head'); S.cone('ear' + L, 'base', [0.19 * s, 0.665, -0.03], [0.335 * s, 0.72, -0.09], 0.055, 0.008, 0.03, 0.35);
-                S.cone('head', 'hornb', [0.115 * s, 0.82, -0.02], [0.165 * s, 0.9, -0.05], 0.05, 0.041, 0.018); S.cone('head', 'horn', [0.165 * s, 0.9, -0.05], [0.18 * s, 1.02, -0.045], 0.04, 0.008, 0.012);
+                S.bone('ear' + L, 0.2 * s, 0.665, -0.03, 'head'); S.cone('ear' + L, 'base', [0.19 * s, 0.665, -0.03], [0.31 * s, 0.712, -0.085], 0.06, 0.036, 0.035, 0.7);
             });
             limb(S, 'arm', 'chest', [0.11, 0.37, 0.03], [0.185, 0.31, 0.06], [0.215, 0.25, 0.115], [0.048, 0.043, 0.04], 'base', { c: [0.216, 0.245, 0.12], r: [0.048, 0.044, 0.05] });
             limb(S, 'leg', 'body', [0.095, 0.17, 0], [0.11, 0.095, 0.015], [0.112, 0.055, 0.02], [0.082, 0.064, 0.055], 'base', { c: [0.114, 0.042, 0.048], r: [0.068, 0.043, 0.092] });
             tail(S, 'base', [[0, 0.17, -0.11, 0.09], [0.03, 0.12, -0.25, 0.066], [0.1, 0.11, -0.38, 0.045], [0.2, 0.2, -0.46, 0.018]], 0.06);
             // 머리에서 꼬리까지 이어지는 등가시
-            [['head', 0, 0.88, 0.02, 0, 0.95, -0.03, 0.04], ['head', 0, 0.82, -0.12, 0, 0.89, -0.19, 0.045], ['head', 0, 0.7, -0.19, 0, 0.745, -0.27, 0.042], ['chest', 0, 0.4, -0.11, 0, 0.43, -0.2, 0.04], ['body', 0, 0.27, -0.15, 0, 0.3, -0.25, 0.042], ['tail2', 0.05, 0.16, -0.29, 0.045, 0.23, -0.33, 0.034], ['tail3', 0.13, 0.15, -0.41, 0.115, 0.215, -0.45, 0.026]].forEach(([b, x, y, z, X, Y, Z, r]) => S.cone(b, 'spike', [x, y, z], [X, Y, Z], r, 0.006, 0.012));
+            const thorns = [['head', 0, 0.88, 0.02, 0, 0.95, -0.03, 0.04], ['head', 0, 0.82, -0.12, 0, 0.89, -0.19, 0.045], ['head', 0, 0.7, -0.19, 0, 0.745, -0.27, 0.042], ['chest', 0, 0.4, -0.11, 0, 0.43, -0.2, 0.04], ['body', 0, 0.27, -0.15, 0, 0.3, -0.25, 0.042], ['tail2', 0.05, 0.16, -0.29, 0.045, 0.23, -0.33, 0.034], ['tail3', 0.13, 0.15, -0.41, 0.115, 0.215, -0.45, 0.026]];
             S.floor(0.006, 0.02);
             S.dab('cream', [0, 0.25, 0.13], [0.105, 0.19, 0.1], 0.4);
             [0.36, 0.3, 0.24, 0.18].forEach(y => S.dab('line', [0, y, 0.15], [0.095, 0.0045, 0.08], 0.9, 0.55));
             S.pair(s => S.dab('hornb', [0.25 * s, 0.69, -0.028], [0.06, 0.022, 0.03], 0.5, 0.8));
             [[0.12, 0.8, 0.13], [0.19, 0.6, 0.06], [0.05, 0.85, 0.13], [0.21, 0.72, 0.07]].forEach(([x, y, z]) => S.pair(s => S.dab('dark', [x * s, y, z], [0.018, 0.014, 0.02], 0.6, 0.5)));
+            blush(S, 0.168, 0.592, 0.03, 0.6);
             S.skin();
-            eyes(S, 0.108, 0.678, 0.052, 0.066, { iris: 'iris', tilt: -0.06 });
+            const lerp = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+            thorns.forEach(([b, x, y, z, X, Y, Z, r]) => S.tube(b, 'spike', [0, 0.35, 0.7, 1].map(t => lerp([x, y, z], [X, Y, Z], -1 + t * 2)), t => r * min(1, 1.55 * (1 - t)) + 0.002));
+            // 매끈하게 휘어 오른 뿔: 밝은 밑동과 짙은 끝
+            S.pair(s => {
+                const at = t => [(0.1 + 0.095 * sin(t * 1.9)) * s, 0.79 + 0.235 * t, -0.005 - 0.075 * sin(t * PI * 0.8)], run = (a, b) => Array.from({ length: 6 }, (_, i) => at(a + (b - a) * i / 5)), r = t => 0.052 * (1 - t) ** 0.8 + 0.003;
+                S.tube('head', 'hornb', run(0, 0.62), t => r(t * 0.62)); S.tube('head', 'horn', run(0.6, 1), t => r(0.6 + t * 0.4) * 1.12);
+            });
+            eyeballs(S, [0.11, 0.706, 0.18], [0.056, 0.067, 0.044], 0.4, [['iris', 0, -0.04, 0.8, 0.82], ['glint', 0, -0.42, 0.56, 0.38], ['eye', 0, 0.0, 0.4, 0.5], ['hi', -0.24, 0.4, 0.27, 0.26], ['hi', 0.3, -0.36, 0.12, 0.11]]);
             S.bone('mouth', 0, 0.55, 0.2, 'head');
             S.line('head', 'dark', [-0.125, -0.09, -0.045, 0, 0.045, 0.09, 0.125].map((x, i) => [x, [0.575, 0.556, 0.548, 0.55, 0.548, 0.556, 0.575][i]]), 0.005, 0.002);
             S.pair(s => { S.decal('head', 'eye', 0.034 * s, 0.622, oval(0.011, 0.008), { lift: 0.004 }); const p = S.front(0.062 * s, 0.543); S.geo('head', 'hi', new THREE.ConeGeometry(0.0115, 0.026, 8), p[0], p[1] - 0.004, p[2], PI); });

@@ -52,6 +52,6 @@ export class PetGlow {
     }
     dispose() { this.s.removeFromParent(); this.mat.dispose(); }
 }
-/* 희귀도: 영웅·전설 펫은 가끔 은은하게 반짝인다. 성능과는 상관없다 */
+/* 희귀도: 영웅·전설 펫은 가끔 은은하게 반짝인다 */
 export const sparkleRate = rarity => [0, 0, 0, 1.2, 2.6][rarity] || 0;
 export const rarityColor = rarity => new THREE.Color(RARITY[rarity].color).toArray();

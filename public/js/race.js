@@ -10,8 +10,9 @@ import { SFX } from './audio.js';
 import { ItemMode } from './item-race.js';
 import { PetField } from './pet-follow.js';
 import { RACERS } from './item-data.js';
+import { CarLod } from './car-lod.js';
 import { PetPower } from './pet-power.js';
-import { ABILITIES, AI_STAGE, aiPet } from './pet-abilities.js';
+import { AI_STAGE, aiPet, baseSpeed } from './pet-abilities.js';
 import { unpackPet } from './pet-data.js';
 
 const LAUNCH = 0.7;          // 출발 전 이 시간(초) 안에 가속을 누르면 스타트 부스터
@@ -76,6 +77,8 @@ export class Race {
            온라인에서는 카트 업그레이드처럼 능력도 모두 1단계로 맞춘다 */
         this.power = this.powerOf(this.me.id, this.me.pet, fair ? 1 : this.me.petStage);
         this.kart.pet = this.power;
+        const quick = 1 + (this.power ? baseSpeed(this.power.id, fair ? 1 : this.me.petStage) : 0);
+        this.kart.c.top *= quick; this.kart.c.boostTop *= quick;
         this.pets = new PetField(this);
         this.pets.add(this.me.id, this.me.pet, h => { const k = this.kart; h.x = k.x; h.y = k.y; h.z = k.z; h.yaw = k.yaw; h.dir = k.dir; h.s = k.s; h.air = !!k.air; h.vy = k.vy || 0; h.boost = k.boostT > 0; h.left = k.boostT; h.done = this.state === 'finished'; }, true);
 
@@ -92,6 +95,7 @@ export class Race {
                 a.id = 'a' + i;
                 const pet = aiPet(a.name, this.item);
                 a.pet = this.powerOf(a.id, pet, fair ? 1 : AI_STAGE[this.level]);
+                if (a.pet) a.top *= 1 + baseSpeed(a.pet.id, fair ? 1 : AI_STAGE[this.level]);
                 this.pets.add(a.id, pet, h => { const p = a.pose; h.x = p.x; h.y = a.y; h.z = p.z; h.yaw = p.yaw; h.dir = p.dir; h.s = a.v; h.air = a.air; h.vy = a.vy; h.boost = a.boost > 0; h.left = a.boost; h.done = a.done; }, false, true);
             });
         }
@@ -120,6 +124,7 @@ export class Race {
     powerOf(id, packed, stage) { const p = unpackPet(packed); return p ? new PetPower(p.id, this.item, stage, () => this.pets.react(id, 'skill')) : null; }
     addRival(carId, color, name, char) {
         const m = buildCar(carId, color, char);
+        m.userData.lod = new CarLod(m, [carId, color, char].join());
         const l = makeNameLabel(name);
         l.position.y = 3.6;
         m.add(l);
@@ -165,6 +170,9 @@ export class Race {
         if (this.items) this.items.draw(dt, this.camera);
         this.effects(dt);
         this.moveCamera(dt, inp);
+        const shadows = this.renderer.shadowMap.enabled, ghosts = this.items && this.items.view.ghosts;
+        if (this.ai) this.ai.list.forEach(a => a.mesh.userData.lod.update(this.camera, shadows, ghosts && ghosts.has(a.id)));
+        this.remotes.forEach((r, id) => r.mesh.userData.lod.update(this.camera, shadows, ghosts && ghosts.has(id)));
         this.pets.update(dt, this.camera);
         this.world.update(now, dt, this.camera, k);
         const race = this.state === 'racing';
@@ -185,13 +193,13 @@ export class Race {
 
     /* 스타트 부스터 안내: 눈금이 초록 칸에 들어오면 누른다 */
     showLaunch(on) {
-        const el = $('launch'), at = this.launchAt, open = this.count <= LAUNCH, key = isMobile() ? '부스터 버튼' : '↑ 키';
+        const el = $('launch'), at = this.launchAt, open = this.count <= LAUNCH;
         const st = !on ? 'hide' : at === undefined ? (open ? 'go' : 'wait') : at > LAUNCH ? 'early' : 'ok';
         if (on) el.querySelector('i').style.left = `${Math.max(0, Math.min(1, 1 - this.count / 3)) * 100}%`;
         if (st === this.launchSt) return;
         this.launchSt = st;
         el.className = on ? 'l-' + st : 'hide';
-        el.querySelector('b').textContent = { wait: `스타트 부스터: 초록 칸에서 ${key}!`, go: `지금! ${key} 꾹!`, early: '너무 빨라요! 뗐다가 다시', ok: '좋아요! 그대로 꾹!', hide: '' }[st];
+        el.querySelector('b').textContent = { wait: '스타트 부스터', go: '지금!', early: '너무 빨라요! 뗐다가 다시', ok: '좋아요!', hide: '' }[st];
         document.querySelector('.tbtn.boost').classList.toggle('cue', st === 'go');
         if (st === 'go') SFX.check(3);
     }

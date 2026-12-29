@@ -13,7 +13,7 @@ import { josa } from './item-race.js';
 import { LEVELS, makeCast } from './ai.js';
 import { REWARD, RACERS } from './item-data.js';
 import { PETS, PET_IDS, RARITY, SKIN_PRICE, packPet } from './pet-data.js';
-import { ABILITIES, MAX_STAGE, valuesOf, showValue } from './pet-abilities.js';
+import { ABILITIES, MAX_STAGE, valuesOf, showValue, baseSpeed } from './pet-abilities.js';
 import { BONDS, LOVE_MAX, CARE_PER_DAY, statusOf, gain, care, nextStage } from './pet-growth.js';
 import { setPetEnv } from './pet-models.js';
 import { createPetStage, petIcon, PREVIEWS } from './pet-stage.js';
@@ -154,11 +154,11 @@ const VIEWS = {
         petStage.show(id, sk);
         const label = !own ? '데려오기' : `${P.skins[sk].name} 색 얻기`;
         body.innerHTML = `<div class="pet-top"><h3>${P.name}</h3><div class="pet-stars" role="img" aria-label="${RARITY[P.rarity].name} 등급, 별 ${P.rarity}개">${'★'.repeat(P.rarity)}<i>${'★'.repeat(4 - P.rarity)}</i><em style="background:${RARITY[P.rarity].color}">${RARITY[P.rarity].name}</em></div><p>${P.desc}</p>${petGauges(id)}</div>
-            <div class="pet-grid">${PET_IDS.map(i => `<button data-act="pet:${i}" class="${i === id ? 'on' : ''}${p.pets[i] ? '' : ' lock'}" aria-label="${PETS[i].name}${p.pets[i] ? '' : ', 잠김'}"><img alt="" data-pet="${i * 10 + (i === id ? sk : p.petSkin[i] || 0)}">${p.pets[i] ? '' : '<i class="fa-solid fa-lock"></i>'}${p.pet === i ? '<b>장착 중</b>' : ''}<span><i class="fa-solid ${ABILITIES[i].icon}" style="color:${ABILITIES[i].color}"></i> ${PETS[i].name}</span></button>`).join('')}</div>
+            <div class="pet-grid">${PET_IDS.map(i => `<button data-act="pet:${i}" class="${i === id ? 'on' : ''}${p.pets[i] ? '' : ' lock'}" aria-label="${PETS[i].name}${p.pets[i] ? '' : ', 잠김'}"><img alt="" data-pet="${i * 10 + (i === id ? sk : p.petSkin[i] || 0)}">${p.pets[i] ? '' : '<i class="fa-solid fa-lock"></i>'}${p.pet === i ? '<b>장착 중</b>' : ''}<span><em style="color:${RARITY[PETS[i].rarity].color}">${RARITY[PETS[i].rarity].name}</em><i class="fa-solid ${ABILITIES[i].icon}" style="color:${ABILITIES[i].color}"></i> ${PETS[i].name}</span></button>`).join('')}</div>
             ${petTabs(id, own)}
             ${ui.petTab === 'look' ? `<h3>색상 · ${P.skins[sk].name}</h3><div class="pet-skins">${P.skins.map((s, i) => `<button data-act="petskin:${i}" class="${i === sk ? 'on' : ''}" title="${s.name}" aria-label="${s.name}" style="background:${s.dot}">${!i || p.petSkins[id + '_' + i] ? '' : `<small>${SKIN_PRICE[P.rarity]}</small>`}</button>`).join('')}</div>
             <h3>움직임 미리 보기</h3><div class="pet-acts">${Object.entries(PREVIEWS).map(([k, [n]]) => `<button data-act="petact:${k}">${n}</button>`).join('')}</div>
-            <p class="note">색과 희귀도는 겉모습만 바꾸고 성능에는 영향이 없습니다. 왼쪽 펫은 끌어서 돌리고 휠이나 두 손가락으로 확대할 수 있습니다.</p>` : ''}
+            <p class="note">색은 겉모습만 바꿉니다. 왼쪽 펫은 끌어서 돌리고 휠이나 두 손가락으로 확대할 수 있습니다.</p>` : ''}
             <div class="foot"><button class="act wide ${on ? 'ghost' : 'gold'}" data-act="petgo" ${price && poor ? 'disabled' : ''}>${on ? '해제하기' : !price ? '장착하기' : poor ? `코인이 ${won(price - p.coins)}개 부족합니다` : `${coin} ${won(price)} 코인으로 ${label}`}</button></div>`;
         petThumbs();
     },
@@ -308,10 +308,10 @@ function petSkill(id, own) {
     const row = ([label, k, u]) => (both && now[0][k] !== now[1][k] ? [0, 1] : [A.speed ? 0 : 1]).map(m => { const a = cell(now[m], k, u), b = to ? cell(to[m], k, u) : ''; return `<li><span>${label}${both && now[0][k] !== now[1][k] ? ` <small>${m ? '아이템전' : '스피드전'}</small>` : ''}</span><b>${a}</b>${to ? (b === a ? '<em class="same">그대로</em>' : `<em>→ ${b}</em>`) : ''}</li>`; }).join('');
     return `<div class="pet-skill" style="--c:${A.color}"><div class="ps-top"><i class="fa-solid ${A.icon}"></i><div><small>${A.type}</small><b>${A.name}</b></div><div class="ps-pips" aria-label="능력 ${s.stage}단계">${Array.from({ length: MAX_STAGE }, (_, i) => `<i class="${i < s.stage ? 'on' : ''}"></i>`).join('')}<small>${s.stage}단계</small></div></div>
         <p>${A.desc}</p><p class="ps-when"><b>발동</b> ${A.when}</p><p class="ps-when"><b>모드</b> ${both ? '스피드전 · 아이템전' : A.item ? '아이템전에서만 (스피드전에서는 쉬어요)' : '스피드전에서만'}</p>
-        <ul class="ps-rows">${A.rows.map(row).join('')}</ul>
-        ${n ? `<button class="act wide ps-up" data-act="petup" ${!own || n.locked || poor ? 'disabled' : ''}>${!own ? '데려온 뒤 강화할 수 있어요' : n.locked ? `<i class="fa-solid fa-lock"></i> 펫 레벨 ${n.level}이 되면 강화 (지금 ${s.level})` : poor ? `강화하려면 코인이 ${won(n.cost - backend.profile.coins)}개 더 필요해요` : `${n.stage}단계로 강화 <i class="fa-solid fa-coins"></i> ${won(n.cost)}`}</button>` : '<p class="ps-max">가장 높은 단계까지 강화했어요!</p>'}</div>
-        <p class="note">온라인에서는 공정하게 모두 1단계 능력으로 겨룹니다.</p>
-        <h3>모든 펫의 능력</h3><ul class="pet-all">${PET_IDS.map(i => `<li><button data-act="pet:${i}" class="${i === id ? 'on' : ''}"><i class="fa-solid ${ABILITIES[i].icon}" style="color:${ABILITIES[i].color}"></i><span><b>${ABILITIES[i].name}</b> <small>${PETS[i].name}</small><br>${ABILITIES[i].desc}</span></button></li>`).join('')}</ul>`;
+        <ul class="ps-rows"><li class="speed"><span>기본 속도 <small>${RARITY[PETS[id].rarity].name} 등급</small></span><b>+${showValue(baseSpeed(id, s.stage), '%')}</b>${n ? `<em>→ +${showValue(baseSpeed(id, n.stage), '%')}</em>` : ''}</li>${A.rows.map(row).join('')}</ul>
+        ${n ? `<button class="act wide ps-up" data-act="petup" ${!own || n.locked || poor ? 'disabled' : ''}>${!own ? '데려온 뒤 강화할 수 있어요' : n.locked ? `<i class="fa-solid fa-lock"></i> 펫 레벨 ${n.level}이 되면 강화` : poor ? `강화하려면 코인이 ${won(n.cost - backend.profile.coins)}개 더 필요해요` : `${n.stage}단계로 강화 <i class="fa-solid fa-coins"></i> ${won(n.cost)}`}</button>` : '<p class="ps-max">가장 높은 단계까지 강화했어요!</p>'}</div>
+        <p class="note">등급이 높고 강화할수록 기본 속도가 빨라집니다. 온라인에서는 강화 단계만 모두 1단계로 맞춥니다.</p>
+        <h3>모든 펫의 능력</h3><ul class="pet-all">${PET_IDS.map(i => `<li><button data-act="pet:${i}" class="${i === id ? 'on' : ''}"><i class="fa-solid ${ABILITIES[i].icon}" style="color:${ABILITIES[i].color}"></i><span><b>${ABILITIES[i].name}</b> <small>${PETS[i].name} · <em style="color:${RARITY[PETS[i].rarity].color}">${RARITY[PETS[i].rarity].name}</em> · 속도 +${showValue(baseSpeed(i), '%')}</small><br>${ABILITIES[i].desc}</span></button></li>`).join('')}</ul>`;
 }
 const today = () => { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
 function petBond(id, own) {
@@ -613,7 +613,7 @@ $('view').addEventListener('wheel', e => { if (panel === 'pets') { e.preventDefa
 /* ───────── 렌더링 ───────── */
 function applyQuality() {
     const hi = settings.quality === 'high';
-    baseRatio = hi ? Math.min(devicePixelRatio || 1, 2) : 0.8;
+    baseRatio = hi ? Math.min(devicePixelRatio || 1, matchMedia('(pointer: coarse)').matches ? 1.6 : 2) : 0.8;   // 휴대폰은 화소가 촘촘해 1.6배면 충분하다
     ratio = baseRatio;
     renderer.setPixelRatio(ratio);
     renderer.shadowMap.enabled = hi;

@@ -65,7 +65,8 @@ npx firebase-tools deploy --only hosting,database --project 내프로젝트ID
 | `js/pet-data.js` | 펫 8종 설정: 이름, 등급, 가격, 설명, 색(스킨) |
 | `js/pet-sculpt.js` · `js/pet-models.js` | 매끈한 관절 모델을 만드는 도구 · 펫 8종의 3D 모델 |
 | `js/pet-motion.js` · `js/pet-follow.js` | 펫 동작 섞기(주행·점프·부스터·획득·피격·완주) · 레이스에서 따라다니기와 온라인 표시 |
-| `js/pet-abilities.js` | 펫 능력 8종의 수치·설명, 강화 비용, AI 가 데리고 다니는 펫 (밸런스는 여기서만 조절) |
+| `js/car-lod.js` | 상대 차를 가볍게 그리기 (먼 차와 그림자는 간단한 모양으로) |
+| `js/pet-abilities.js` | 펫 능력 8종의 수치·설명, 등급별 기본 속도, 강화 비용, AI 가 데리고 다니는 펫 (밸런스는 여기서만 조절) |
 | `js/pet-power.js` · `js/pet-fx.js` | 레이스 중 능력 발동·대기시간 · 발동할 때의 빛과 알갱이 |
 | `js/pet-growth.js` | 펫 경험치·레벨·친밀도·강화 단계 |
 | `js/pet-stage.js` | 펫 선택 화면의 큰 모델과 목록 그림 |

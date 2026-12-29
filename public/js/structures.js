@@ -27,8 +27,12 @@ export function sweep(frames, section, color, closed = false, base = false) {
 
 /* 넓은 지역에 뿌린 것들을 구역별로 나눠, 화면 밖·먼 구역은 그리지 않는다 (컬링 + 거리 LOD) */
 export function scatter(scene, geo, mat, list, far = 1e9, lod = null, cell = 260) {
-    const cells = new Map();
-    list.forEach(o => { const k = Math.floor(o.m.elements[12] / cell) + ',' + Math.floor(o.m.elements[14] / cell); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(o); });
+    const tris = (geo.index ? geo.index.count : geo.attributes.position.count) / 3 * list.length;
+    let cells;
+    const split = () => { cells = new Map(); list.forEach(o => { const k = Math.floor(o.m.elements[12] / cell) + ',' + Math.floor(o.m.elements[14] / cell); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(o); }); };
+    split();
+    // 구역마다 그리기 명령이 하나씩 든다. 가벼운 장식은 잘게 나눌수록 손해라 구역을 넓힌다
+    while (cells.size > 1 && cell < 1000 && tris / cells.size < 2500) { cell *= 1.6; split(); }
     cells.forEach(L => {
         const inst = new THREE.InstancedMesh(geo, mat, L.length);
         L.forEach((o, i) => { inst.setMatrixAt(i, o.m); if (o.c) inst.setColorAt(i, o.c); });
@@ -43,8 +47,8 @@ export function buildTerrain(scene, cfg, roads) {
     const T = cfg.layout.terrain, main = roads[0], K = cfg.layout.scale || 1, F = main.frames, n = main.n;
     const air = new Uint8Array(n);
     (cfg.layout.air || []).forEach(a => { const i = tgNearest(F, a[0] * K, a[1] * K, a[2]); for (let k = -a[3] / 2; k <= a[3] / 2; k++) air[((i + Math.round(k)) % n + n) % n] = 1; });
-    const all = [], solid = [];
-    roads.forEach(R => R.frames.forEach((f, i) => { if (i % 2) return; const e = { x: f.x, z: f.z, y: f.by - Math.abs(f.b) * f.w, w: f.w }; all.push(e); if (R.id || !air[i]) solid.push(e); }));
+    const all = [];
+    roads.forEach(R => R.frames.forEach((f, i) => { if (i % 2) return; const e = { x: f.x, z: f.z, y: f.by - Math.abs(f.b) * f.w, w: f.w, solid: !!R.id || !air[i] }; all.push(e); }));
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
     all.forEach(e => { x0 = Math.min(x0, e.x); x1 = Math.max(x1, e.x); z0 = Math.min(z0, e.z); z1 = Math.max(z1, e.z); });
     const pad = 170; x0 -= pad; z0 -= pad; x1 += pad; z1 += pad;
@@ -53,8 +57,13 @@ export function buildTerrain(scene, cfg, roads) {
     for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
         const x = x0 + i * dx, z = z0 + j * dz;
         let sw = 0, sy = 0, dm = 1e9, cap = 1e9;
-        for (const e of solid) { const d2 = (e.x - x) ** 2 + (e.z - z) ** 2, d = Math.sqrt(d2) - e.w; if (d < dm) dm = d; const w = 1 / (d2 * d2 + 1); sw += w; sy += w * e.y; }
-        for (const e of all) { const d = Math.hypot(e.x - x, e.z - z) - e.w; if (d < room) cap = Math.min(cap, e.y - 1.3); }
+        for (const e of all) {                             // 지형 맵 로딩의 대부분을 차지하는 자리라 한 번에 훑는다
+            const ex = e.x - x, ez = e.z - z, d2 = ex * ex + ez * ez, d = Math.sqrt(d2) - e.w;
+            if (d < room && e.y - 1.3 < cap) cap = e.y - 1.3;
+            if (!e.solid) continue;
+            if (d < dm) dm = d;
+            const w = 1 / (d2 * d2 + 1); sw += w; sy += w * e.y;
+        }
         const u = i / N, v = j / N, fade = smooth(Math.min(u, 1 - u, v, 1 - v) * 7), wild = T.amp * noise(x, z);
         const on = 1 - smooth((dm - room + 1) / (T.fall || 75));
         H[i * (N + 1) + j] = Math.max(-1.4, Math.min(cap, ((sy / sw - 0.9) * on + wild * (1 - on)) * fade));
@@ -200,7 +209,7 @@ export function buildStructures(ctx) {
         for (let r = 0; r < 6; r++) for (let k = 0; k < 15; k++) if (rnd() < 0.8) fans.push({ p: V(-11.6 + k * 1.45, 1.3 + r * 1.3, -r * 2.4 + 0.3).applyMatrix4(g.matrixWorld), c: new THREE.Color(cfg.palette[Math.floor(rnd() * cfg.palette.length)]) });
     }));
     if (fans.length) {
-        const g = mergeParts([P(new THREE.CapsuleGeometry(0.34, 0.5, 3, 8), 0, 0.6, 0, { color: 0xffffff }), P(new THREE.SphereGeometry(0.3, 8, 6), 0, 1.4, 0, { color: 0xffe0c8 })]);
+        const g = mergeParts([P(new THREE.CapsuleGeometry(0.34, 0.5, 2, 6), 0, 0.6, 0, { color: 0xffffff }), P(new THREE.SphereGeometry(0.3, 6, 5), 0, 1.4, 0, { color: 0xffe0c8 })]);
         const M = std(0xffffff, 0.8, 0, { vertexColors: true }), inst = new THREE.InstancedMesh(g, M, fans.length), d = new THREE.Object3D();
         const pose = t => { fans.forEach((q, i) => { d.position.copy(q.p); d.position.y += Math.max(0, Math.sin(t * 5 + i * 1.7)) * 0.32; d.updateMatrix(); inst.setMatrixAt(i, d.matrix); }); inst.instanceMatrix.needsUpdate = true; };
         fans.forEach((q, i) => inst.setColorAt(i, q.c)); pose(0); inst.computeBoundingSphere(); scene.add(inst);

@@ -3,6 +3,8 @@
 // 새 펫의 능력을 더하려면: ABILITIES 에 한 칸을 쓰고, 효과는 pet-power.js 의 EFFECTS 에 같은 이름(kind)으로 만든다.
 // speed / item: 스피드전 / 아이템전 수치. null 이면 그 모드에서는 쉰다. 배열은 강화 1·2·3단계 값
 // ─────────────────────────────────────────────────────────────
+import { PETS } from './pet-data.js';
+
 export const ABILITIES = {
     1: {
         kind: 'luck', name: '행운의 발바닥', type: '아이템 특화', icon: 'fa-paw', color: '#ffb02e',
@@ -54,7 +56,10 @@ export const ABILITIES = {
     }
 };
 export const MAX_STAGE = 3;
-/* 강화 단계별 비용과 필요한 펫 레벨. 희귀도와 상관없이 모두 같다 */
+/* 함께 달리면 늘 붙는 기본 속도(최고속·부스터 최고속). 등급이 높을수록, 능력을 강화할수록 빨라진다 */
+const SPEED = { 1: 0.01, 2: 0.02, 3: 0.03, 4: 0.04 }, SPEED_UP = 0.005;
+export const baseSpeed = (id, stage = 1) => (PETS[id] ? SPEED[PETS[id].rarity] + SPEED_UP * (Math.max(1, Math.min(MAX_STAGE, stage || 1)) - 1) : 0);
+/* 강화 단계별 비용과 필요한 펫 레벨. 등급과 상관없이 모두 같다 */
 export const STAGE_UP = { 2: { cost: 300, level: 3 }, 3: { cost: 700, level: 6 } };
 
 /* 지금 모드·단계의 수치. 그 모드에서 쉬는 능력이면 null */
