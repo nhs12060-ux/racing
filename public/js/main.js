@@ -73,10 +73,6 @@ function refresh() {
     $('c-coin').textContent = $('p-coin').textContent = coins();
     $('net').textContent = backend.mode === 'firebase' ? (backend.guest ? '온라인 · 게스트' : '온라인 · 로그인됨') : '오프라인 모드 · 이 기기에만 저장';
     $('net').classList.toggle('on', backend.mode === 'firebase');
-    const rec = MAP_IDS.find(id => !p.records[id]) || ui.map;           // 아직 안 달려 본 쉬운 맵을 추천
-    $('pick').dataset.map = rec;
-    $('pick').querySelector('b').textContent = MAPS[rec].name;
-    mapThumb($('pick').querySelector('canvas'), rec);
     lobby.setCar(p.car, paintColor(p.car, p.paint), p.char);
     lobby.setPet(packPet(p));
     $('b-pet').textContent = p.pet ? PETS[p.pet].name + ' 장착 중' : '장착 안 함';
@@ -577,7 +573,6 @@ onKey('KeyM', () => race && mute());
 /* ───────── 메인 화면 버튼 ───────── */
 $('p-close').onclick = close;
 $('panel').onclick = e => { if (e.target === $('panel') && !(room && panel === 'room')) close(); };
-$('pick').onclick = () => { ui.map = Number($('pick').dataset.map); open('play'); body.querySelector('.mapc.on')?.scrollIntoView({ block: 'center' }); };
 async function rename() {
     if (backend.guest) { toast('로그인해야 이름을 바꿀 수 있습니다.', true); open('account'); return; }
     const v = await ask('이름 바꾸기', `<label class="field">새 이름 (2~12자)<input type="text" name="name" maxlength="12" value="${esc(backend.name)}"></label>`, '저장');

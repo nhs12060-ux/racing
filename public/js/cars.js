@@ -1,9 +1,10 @@
-// 탈것 17종: 능력치 + 3D 모델
+// 탈것 18종: 능력치 + 3D 모델
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { CHARS, buildCharacter } from './characters.js';
 import { buildManta } from './manta.js';
+import { buildThunder } from './thunder.js';
 
 const PI = Math.PI;
 export const CAR_SCALE = 0.85;                                // 모든 차의 크기
@@ -30,7 +31,8 @@ export const CARS = {
     14: car('KX 블루스톰 GT', '네온 휠을 단 최고급 슈퍼카', 0x1450e6, 3200, { top: 75, acc: 57, boostTop: 115, boostAcc: 170, boostS: 2.25, grip: 75, turn: 2.4, drift: 4.0, gauge: 61, weight: 1.2 }),
     15: car('비도', '보랏빛 불꽃을 두른 마검을 타고 난다', 0x8a2be2, 1000, { top: 67, acc: 50, boostTop: 105, boostAcc: 150, boostS: 2.2, grip: 67, turn: 2.35, drift: 3.8, gauge: 58, weight: 0.75 }),
     16: car('오비트 링', '빛의 궤도를 두르고 떠서 달리는 고리', 0x349aff, 1400, { top: 70.5, acc: 53, boostTop: 109, boostAcc: 156, boostS: 2.2, grip: 69, turn: 2.35, drift: 3.8, gauge: 58, weight: 0.85 }),
-    17: car('MANTA RACER', '가오리처럼 날렵하게 활공하는 호버 머신', 0x1a41d8, 1600, { top: 71, acc: 53, boostTop: 110, boostAcc: 157, boostS: 2.2, grip: 69, turn: 2.35, drift: 3.85, gauge: 58, weight: 0.9 })
+    17: car('MANTA RACER', '가오리처럼 날렵하게 활공하는 호버 머신', 0x1a41d8, 1600, { top: 71, acc: 53, boostTop: 110, boostAcc: 157, boostS: 2.2, grip: 69, turn: 2.35, drift: 3.85, gauge: 58, weight: 0.9 }),
+    18: car('THUNDER BIKE', '번개처럼 치고 나가는 반중력 호버 바이크', 0x1550f0, 2100, { top: 73, acc: 56, boostTop: 113, boostAcc: 164, boostS: 2.15, grip: 71, turn: 2.4, drift: 3.85, gauge: 58, weight: 0.65 })
 };
 export const CAR_IDS = Object.keys(CARS).map(Number).sort((a, b) => CARS[a].price - CARS[b].price || (b === 13) - (a === 13) || a - b);   // 블루스톰 먼저, 그다음 가격순
 export const STAT_LABELS = ['최고속도', '가속', '코너링', '드리프트', '부스터', '무게'];
@@ -846,7 +848,8 @@ const MODELS = {
         b.seat = sit(0, S + 0.115 + 0.1, 0.1, 0.74, 'perch');
         return { bike: true, hover: true, wheels: [[0.5, 0.4, 0.4, 0.2], [0.5, -0.4, 0.4, 0.2]], style: 'neon', flame: [[0, L + 0.03, -0.36]], fire: tint, shadow: [3.3, 2.8] };
     },
-    17: (b, paint, tail) => buildManta(b, paint, tail, { std, mat, sit })              // MANTA RACER: 모델은 manta.js
+    17: (b, paint, tail) => buildManta(b, paint, tail, { std, mat, sit }),              // MANTA RACER: 모델은 manta.js
+    18: (b, paint, tail) => buildThunder(b, paint, tail, { std, mat, sit })            // THUNDER BIKE: 모델은 thunder.js
 };
 /* 오비트 링의 궤도: 밝은 심 + 은은한 겉빛. 차 둘레를 도는 빛 덩어리는 각도로 계산한다 */
 function orbitMats(tint) {
@@ -931,14 +934,15 @@ export function buildCar(id, color, char = 1) {
         b.bar(M.dark(), 0.02 * s, at(-0.2, 0.2, 0.53), at(0.2, 0.2, 0.53)); b.bar(M.dark(), 0.03 * s, at(0, 0.19, 0.55), at(0, 0, 0.9));
     }
     b.build(chassis);
-    const rig = info.rig ? info.rig(chassis) : null;          // 스스로 움직이는 부품이 있는 차
+    let rider = null;
     if (b.seat) {
-        const p = buildCharacter(char, b.seat.pose);
+        const p = rider = buildCharacter(char, b.seat.pose);
         p.position.set(b.seat.x, b.seat.y, b.seat.z);
         p.rotation.y = b.seat.ry || 0;
         p.scale.setScalar(b.seat.s);
         chassis.add(p);
     }
+    const rig = info.rig ? info.rig(chassis, rider) : null;   // 스스로 움직이는 부품이 있는 차
 
     const wheels = [], front = [];
     if (!info.hover) info.wheels.forEach(([x, z, r, w], i) => (x ? [x, -x] : [0]).forEach(px => {

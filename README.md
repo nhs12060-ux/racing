@@ -2,7 +2,7 @@
 
 브라우저에서 바로 즐기는 3D 레이싱 게임. 빌드 과정 없이 `public/` 폴더가 그대로 게임입니다.
 
-- 캐릭터 7명 · 탈것 17종 · 맵 24개 · AI 대전 3단계 · 최대 8인 온라인 멀티
+- 캐릭터 7명 · 탈것 18종 · 맵 24개 · AI 대전 3단계 · 최대 8인 온라인 멀티
 - PC 키보드와 휴대폰 터치 조작, 방 초대 QR코드
 - 미끄럼각과 타이어 마찰을 계산하는 드리프트 물리
 - Firebase 인증 + Realtime Database (연결하지 않으면 이 기기에만 저장하는 오프라인 모드)
@@ -50,6 +50,7 @@ npx firebase-tools deploy --only hosting,database --project 내프로젝트ID
 | `js/physics.js` | 차량 물리 (엔진·마찰·드리프트·충돌·점프) |
 | `js/cars.js` | 차량 능력치, 3D 모델, 색상, 업그레이드 |
 | `js/manta.js` | MANTA RACER 의 3D 모델과 날개·엔진 움직임 |
+| `js/thunder.js` | THUNDER BIKE 의 3D 모델과 기울기·추진 장치·탑승자 움직임 |
 | `js/characters.js` | 캐릭터 3D 모델과 특성 |
 | `js/characters-extra.js` | 카이 · 미유 모델 |
 | `js/tracks.js` · `js/maps.js` | 트랙 생성기(스플라인 높이·폭·뱅크), 맵 1~10 · 새 맵과 난이도 |
