@@ -50,9 +50,9 @@ export const ABILITIES = {
     },
     8: {
         kind: 'rock', name: '단단한 몸', type: '내구성 특화', icon: 'fa-shield-halved', color: '#39c9a0',
-        desc: '공격 아이템에 맞아도 조금 더 빨리 회복해요.', when: '공격 아이템에 맞았을 때',
-        speed: null, item: { tough: [0.05, 0.06, 0.07], cool: [6, 6, 6] },
-        rows: [['느려지는 시간 감소', 'tough', '%'], ['다시 쓰기까지', 'cool', '초']]
+        desc: '20초마다 공격 아이템을 한 번 막아 줘요. 쉬는 동안 맞으면 조금 더 빨리 회복해요.', when: '공격 아이템에 맞을 때',
+        speed: null, item: { tough: [0.05, 0.06, 0.07], cool: [20, 20, 20] },
+        rows: [['공격 막기 대기시간', 'cool', '초'], ['맞았을 때 느려지는 시간 감소', 'tough', '%']]
     }
 };
 export const MAX_STAGE = 3;

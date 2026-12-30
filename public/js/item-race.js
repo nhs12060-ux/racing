@@ -155,6 +155,10 @@ export class ItemMode {
                 H.say(`${this.name(e.by)}의 ${h.label}에 맞았습니다!`, 'hit');
             } else if (by) H.say(`${this.name(e.to)}에게 ${h.label} 명중!`, 'good');
             if (a) { a.v *= h.cut; a.boost = 0; }
+        } else if (e.r === 'pet') {
+            R.pets.react(e.to, 'skill'); snd('block', e.to);
+            if (mine) { H.say(`방어 성공! 미니 골렘이 ${josa(h.label, '을', '를')} 막았습니다`, 'good'); H.flash('#39c9a0'); }
+            else if (by) H.say(`${this.name(e.to)}의 미니 골렘이 ${josa(h.label, '을', '를')} 막았습니다`);
         } else if (e.r === 'shield' || e.r === 'star' || e.r === 'ghost') {
             R.pets.react(e.to, 'hop');
             if (e.r !== 'ghost') snd('block', e.to);

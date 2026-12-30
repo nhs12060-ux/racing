@@ -51,7 +51,7 @@ const EFFECTS = {
         land(p, v) { if (p.airT < AIR) return 1; p.airT = 0; p.until = p.T + v.time; p.fire(); return 1 - v.land; },
         ai(p, v, a, dt, bend, m) { if (a.air) p.airT += dt; else { if (p.airT >= AIR) this.land(p, v); p.airT = 0; } if (p.T < p.until) m.acc = 1 + v.acc; }
     },
-    rock: { endure: (p, v, state, T) => (T >= p.readyAt ? 1 - v.tough : 1) }
+    rock: { block: (p, v, T) => T >= p.readyAt, endure: (p, v) => 1 - v.tough }       // 준비됐으면 공격을 통째로 막고, 쉬는 동안에는 짧게만 느려진다
 };
 
 export class PetPower {
@@ -84,7 +84,9 @@ export class PetPower {
     luck(rand) { return !!this.e.luck && this.e.luck(this, this.v, rand); }
     wait() { return this.e.wait ? this.e.wait(this, this.v) : 1; }
     endure(state, T) { return this.e.endure ? this.e.endure(this, this.v, state, T) : 1; }
-    /* 심판이 '견뎌 냈다' 고 알린 순간 */
-    endured(T) { this.uses++; this.flash = T; if (this.v && this.v.cool) this.readyAt = T + this.v.cool; }
+    block(T) { return !!this.e.block && this.e.block(this, this.v, T); }
+    /* 심판이 '견뎌 냈다'·'막아 냈다' 고 알린 순간 */
+    endured(T) { this.uses++; this.flash = T; }
+    blocked(T) { this.endured(T); if (this.v) this.readyAt = T + this.v.cool; }
     end() { this.v = null; this.e = {}; this.clear(); }
 }

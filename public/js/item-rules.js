@@ -16,11 +16,12 @@ export function judge(attack, st, T, done) {
     if (st.shield > T) return 'shield';
     return 'hit';
 }
-export const BLOCKED = new Set(['star', 'ghost', 'shield']);
+export const BLOCKED = new Set(['star', 'ghost', 'shield', 'pet']);
 
 /* 결과를 상태에 반영한다. until: 판정한 쪽이 정한 끝나는 시각 */
 export function applyHit(st, attack, result, until, T) {
     if (result === 'shield') { st.shield = 0; st.grace = Math.max(st.grace, T + 0.5); }      // 실드가 깨진 직후 잠깐은 안전
+    if (result === 'pet') st.grace = Math.max(st.grace, T + 0.5);                            // 펫이 막아 줌 (미니 골렘)
     if (result !== 'hit') return;
     Object.assign(st, { bad: HITS[attack].state, from: attack, badT: T, badEnd: until, grace: until + GRACE, super: 0, magnet: 0, target: '' });
 }

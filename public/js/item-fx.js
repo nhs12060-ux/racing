@@ -182,6 +182,7 @@ export class ItemView {
             const p = at(e.to);
             if (e.a === 'bolt' && e.r !== 'done') this.strike(p);
             if (e.r === 'shield') { this.puff(G, 26, p.x, p.y + 1.6, p.z, 0.5, 28, 1, [0.4, 0.85, 1], 1, -0.5, 0.03); this.shot(K.ball, add(0x7fdcff, 0.7), 0.35, p.x, p.y + 1.4, p.z, (u, m) => { m.scale.setScalar(2.6 + u * 3.2); m.material.opacity = 0.6 * (1 - u); }); }
+            else if (e.r === 'pet') { this.puff(G, 22, p.x, p.y + 1.6, p.z, 0.46, 26, 1, [0.25, 1, 0.75], 1, -0.4, 0.03); this.puff(this.dust, 8, p.x, p.y + 1, p.z, 0.2, 30, 1.4, [0.58, 0.53, 0.44], 0.7, 1, 0); this.shot(K.ball, add(0x39c9a0, 0.7), 0.35, p.x, p.y + 1.4, p.z, (u, m) => { m.scale.setScalar(2.6 + u * 2.6); m.material.opacity = 0.6 * (1 - u); }); }
             else if (e.r === 'star') this.puff(G, 12, p.x, p.y + 1.6, p.z, 0.4, 22, 1, HUES.star);
             else if (e.r === 'hit') {
                 if (e.a === 'missile' || e.a === 'bomb') this.boom(p, HUES[e.a]);

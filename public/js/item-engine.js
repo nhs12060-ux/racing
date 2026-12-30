@@ -59,7 +59,7 @@ export class ItemEngine {
             const r = R.get(e.by);
             if (r) { r.inv[e.slot] = ''; r.used = e.T; if (e.until) applyBuff(r.st, e.item, e.until, e.target); }
         } else if (e.k === 'o') this.objs.set(e.oid, { ...e, born: e.T, seen: {}, hits: 0, end: e.T + ITEMS[e.item].life });
-        else if (e.k === 'h') { const r = R.get(e.to); if (r) { applyHit(r.st, e.a, e.r, e.until, e.T); if (e.pw && r.pet) r.pet.endured(e.T); } }
+        else if (e.k === 'h') { const r = R.get(e.to); if (r) { applyHit(r.st, e.a, e.r, e.until, e.T); if (r.pet && e.r === 'pet') r.pet.blocked(e.T); else if (e.pw && r.pet) r.pet.endured(e.T); } }
         else if (e.k === 'x') this.objs.delete(e.oid);
         this.onEvent(e);
     }
@@ -190,8 +190,9 @@ export class ItemEngine {
         return null;
     }
     hit(r, a, by, oid) {
-        const res = judge(a, r.st, this.T, r.done);
+        let res = judge(a, r.st, this.T, r.done);
         if (res === 'done') return res;
+        if (res === 'hit' && r.pet && r.pet.block(this.T)) res = 'pet';                               // 실드가 없을 때만 펫이 막는다
         const cut = res === 'hit' && r.pet ? r.pet.endure(HITS[a].state, this.T) : 1;               // 펫이 견디는 만큼 짧아진다
         this.emit({ k: 'h', a, to: r.id, by, r: res, ...(res === 'hit' && { until: +(this.T + HITS[a].time * cut).toFixed(3) }), ...(cut < 1 && { pw: 1 }), ...(oid && { oid }) });
         return res;
