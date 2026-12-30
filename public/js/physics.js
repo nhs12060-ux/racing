@@ -159,7 +159,7 @@ function sub(k, inp, gas, dt, W, ev) {
             const side = w.wid - Math.abs(t) + 0.05, back = w.len - a + 0.05;
             if (side < back + 1.5) { k.x += w.nx * sd * side; k.z += w.nz * sd * side; hit(k, -w.nx * sd, -w.nz * sd, ev); }
             else { k.x += w.dx * back; k.z += w.dz * back; hit(k, -w.dx, -w.dz, ev); }
-        } else {
+        } else if (k.air || q.y - k.y > 1.75) {              // 갈림길이 갈라지는 곳의 낮은 턱(1.75 이하)은 그냥 타고 넘는다
             k.x = px; k.z = pz;
             hit(k, Math.sin(k.dir) * Math.sign(k.s || 1), Math.cos(k.dir) * Math.sign(k.s || 1), ev);
         }

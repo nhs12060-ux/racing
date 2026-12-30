@@ -16,10 +16,15 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 export const PRO = {
-    ups: { speed: 2, accel: 2, drift: 2, boost: 2 },      // 업그레이드 단계 (플레이어가 살 수 있는 범위 안). 온라인에서는 쓰지 않는다
+    ups: { speed: 5, accel: 5, drift: 5, boost: 5 },      // 업그레이드 단계: 플레이어가 살 수 있는 가장 높은 단계. 온라인에서는 쓰지 않는다
+    cars: [14, 12, 18, 11, 17, 16, 9],                    // 타는 차: 성능이 좋은 차들. 온라인에서는 방에서 정한 명단을 따른다
     skill: [0.93, 1],                                     // 차마다 다른 실력. 코너를 얼마나 한계까지 도는가
+    hold: 2,                                              // 커브에서 버틸 수 있다고 보는 힘의 비율. 낮출수록 일찍 감속한다
+    brake: [50, 90], leap: 5, enter: 40,                           // 버틸 속도를 이만큼 넘으면 브레이크 (평소, 부스터 중). 벽에 닿더라도 속도를 지키는 쪽이 빠르다. leap: 뛰기 전에만 쓰는 값
+    room: [-1, -1],                                       // 부스터를 쓰는 데 필요한 곧은 길(초). 하나 있을 때, 꽉 찼을 때. 음수면 커브에서도 바로 쓴다
+    weave: 0.4, flip: 0.1, wide: 8,                        // 연속 드리프트: 유지할 미끄럼각, 방향을 바꾸는 때, 필요한 도로 폭
     think: 1 / 15,                                        // 판단 간격(초)
-    mistake: [28, 60], slip: [0.35, 0.6],                 // 실수 사이의 시간, 실수가 이어지는 시간
+    mistake: [40, 90], slip: [0.35, 0.6],                 // 실수 사이의 시간, 실수가 이어지는 시간
     launch: 0.75,                                         // 스타트 부스터 성공률
     cut: 0.95                                             // 이득인 지름길을 탈 확률
 };
@@ -34,18 +39,19 @@ export class ProField extends AiField {
         this.spot = { r: 0, f: 0 };
         this.plans = this.routes.map((R, r) => (r ? this.weigh(r) : null));
         this.gates = this.routes.map((R, r) => ({ r, R })).filter(g => g.r && this.plans[g.r].gain > 0.25).sort((a, b) => a.R.in - b.R.in);
-        this.posts = this.routes.map(R => this.fixed(R));
+        this.posts = this.routes.map(R => this.fixed(R)); this.steps();
+        if (!cast) { const pool = PRO.cars.map(c => [Math.random(), c]).sort((x, y) => x[0] - y[0]); this.list.forEach((a, i) => { const c = CARS[a.car = pool[i % pool.length][1]]; a.weight = c.weight; a.top = 0.5 * c.top + 30.7; }); }
         this.list.forEach((a, i) => {
             a.top0 = a.top;
             a.wait = rnd(0, 0.08);
-            a.mind = { t: i / count * PRO.think, skill: rnd(...PRO.skill), off: 0, want: 0, limit: 200, next: 0, drift: false, boost: false, bend: 0, turn: 0, slip: rnd(...PRO.mistake), stuck: 0, gate: -1, launch: Math.random() < PRO.launch, lip: 999, land: 999, arc: 0, jam: 0, free: 0 };
+            a.mind = { cap: 999, t: i / count * PRO.think, skill: rnd(...PRO.skill), off: 0, want: 0, limit: 200, next: 0, drift: false, boost: false, bend: 0, turn: 0, slip: rnd(...PRO.mistake), stuck: 0, gate: -1, launch: Math.random() < PRO.launch, lip: 999, land: 999, arc: 0, jam: 0, free: 0 };
         });
     }
 
     /* ───────── 레이스 전 분석 ───────── */
     /* 지름길이 본도로보다 몇 초 빠른가. 급커브·좁은 폭·공중 구간은 위험도로 친다 */
     weigh(r) {
-        const R = this.routes[r], T = this.lines.L, M = this.routes[0], pace = (L, i) => min(82, sqrt(95 / max(1e-4, abs(L.k[i]))));
+        const R = this.routes[r], T = this.lines.L, M = this.routes[0], pace = (L, i) => min(L === T[0] ? 114 : 106, sqrt(170 / max(1e-4, abs(L.k[i]))));
         let side = 0, main = 0, risk = 0, slow = 99, w = 99;
         for (let i = 0; i < R.n - 1; i++) { const v = pace(T[r], i); side += (R.cum[i + 1] - R.cum[i]) / v; slow = min(slow, v); w = min(w, R.frames[i].w); }
         const span = Math.round(R.adv / this.ds);
@@ -53,7 +59,8 @@ export class ProField extends AiField {
         const join = abs(wrap(T[r].head[0] - T[0].head[R.in % M.n]));                        // 들어갈 때 꺾는 각도
         risk += join * 0.35 + max(0, 5.5 - w) * 0.12 + max(0, 45 - slow) * 0.02 + (R.fly > 0 ? 0.3 : 0);
         if (T[r].jump[R.n - 2] && this.w.hazards.some(h => { const d = h.i - R.out; return d > 0 && d < 16; })) risk += 0.8;      // 뛰어내린 자리에 장애물이 오간다
-        return { gain: main - side - risk, risk, join, w };
+        let turn = join; for (let i = 1; i < 9 && i < R.n; i++) turn = max(turn, abs(wrap(T[r].head[i] - T[0].head[R.in % M.n])));
+        return { gain: main - side - risk, risk, join, turn, w };
     }
     /* 길 위에 서 있는 기둥과 점프대 옆면 */
     fixed(R) {
@@ -65,6 +72,15 @@ export class ProField extends AiField {
         this.w.pillars.forEach(p => { if (p.kind !== 'move' && p.x < 1e5) { const f = R.frames.reduce((a, g) => ((g.x - p.x) ** 2 + (g.z - p.z) ** 2 < (a.x - p.x) ** 2 + (a.z - p.z) ** 2 ? g : a)); if (f.y < p.h && !(f.y < p.y0)) put(p.x, p.z, f.y, p.r + 1.8, null); } });
         this.w.wedges.forEach(o => [0, 0.5, 1].forEach(t => put(o.x + o.dx * o.len * t, o.z + o.dz * o.len * t, o.baseY, o.wid + 1.6, o)));
         return out;
+    }
+
+    /* 길이 갈라지고 합쳐지는 곳의 가장자리에 있는 턱. 박으면 그대로 멈추므로 기둥처럼 비켜 간다 */
+    steps() {
+        const M = this.routes[0], F = M.frames, seen = new Set();
+        this.routes.forEach((R, r) => { if (r) for (const at of [R.in, R.out]) for (let j = -8; j <= 24; j++) {
+            const i = this.idx(at + j), f = F[i], g = F[this.idx(at + j - 1)], lim = f.w - 1.6; if (seen.has(i)) continue; seen.add(i);
+            for (let o = -lim; o <= lim; o += 1.5) { const y = f.y + o * f.b, q = this.w.query(f.x + f.nx * o, f.z + f.nz * o, y + 0.2), b = this.w.query(g.x + g.nx * o, g.z + g.nz * o, g.y + o * g.b + 0.2); if (!q.off && !b.off && q.y - b.y - f.y + g.y > 1.75) this.posts[0].push({ i, lat: o, size: 1.6, step: true }); }
+        } });
     }
 
     /* ───────── 자리 ↔ 카트 ───────── */
@@ -163,7 +179,7 @@ export class ProField extends AiField {
     /* 막혀서 꼼짝 못 하면 플레이어의 R 키처럼 길 위에서 다시 출발한다 */
     rescue(a, dt) {
         const k = a.kart, m = a.mind;
-        if (a.v < 8 && struck(k) && m.jam <= 0 && (m.free -= dt) < 0) { m.jam = 0.55; m.free = 0.5; }
+        if (a.v < 8 && struck(k) && m.jam <= 0 && (m.free -= dt) < 0) { m.jam = 0.8; m.free = 0.5; }
         m.stuck = a.v < 7 && !(a.mod && a.mod.top < 0.7) ? m.stuck + dt : max(0, m.stuck - dt * 2);
         const wrong = !k.air && cos(wrap(k.dir - this.lines.L[a.road].head[clamp(a.hint, 0, this.routes[a.road].n - 1)])) < -0.2;
         m.wrong = wrong ? (m.wrong || 0) + dt : 0;
@@ -214,12 +230,14 @@ export class ProField extends AiField {
     /* 목표점까지의 거리. 급한 커브일수록 가까이 본다 */
     reach(a, v) { return clamp(v * 0.36 / (1 + max(0, a.mind.bend - 0.014) * 24), 9, 32); }
     aim(a, L, off) {
-        const k = a.kart, c = k.c, v = max(6, abs(k.s)), w = this.yawRate(a, L, off), slip = wrap(k.yaw - k.dir), mu = this.mu(a);
+        const k = a.kart, m = a.mind, c = k.c, v = max(6, abs(k.s)), w = this.yawRate(a, L, off), slip = wrap(k.yaw - k.dir), mu = this.mu(a);
         if (k.air) return clamp(-slip * 3 - k.r, -1, 1);                                      // 공중: 내려앉을 때 비뚤지 않게 몸을 맞춘다
         if (k.slide > 0.45) {                                                                  // 미끄러지는 동안: 필요한 미끄럼각을 계산해 맞춘다
-            const need = Math.asin(clamp(w * v / (mu * c.driftGrip), -0.93, 0.93));
+            let need = Math.asin(clamp(w * v / (mu * c.driftGrip), -0.93, 0.93));
+            if (m.keep && abs(need) < PRO.weave) { if (abs(need) > PRO.flip || !m.side) m.side = sign(need) || 1; need = m.side * PRO.weave; }
             return clamp((w + (need - slip) * 5 + slip * c.align) / c.driftYaw, -1, 1);
         }
+        if (m.keep && !k.drifting) return m.side = sign(w) || 1;
         return clamp(w * 1.12 / min(c.turn, c.grip * mu / v), -1, 1);
     }
     mu(a) { return a.road ? this.w.grip : this.w.gripOn(0, a.hint); }
@@ -231,8 +249,8 @@ export class ProField extends AiField {
         if (m.slip <= 0) { m.slip = rnd(...PRO.mistake); a.mis = rnd(...PRO.slip); }
         let steer = this.aim(a, this.reach(a, v), m.off);
         const over = v - m.limit;
-        let gas = over < 2, brake = over > 5 && !k.air && k.boostT <= 0;
-        if (over > 9 && !k.air) brake = true;
+        let gas = over < PRO.brake[0] - 3, brake = over > PRO.brake[0] && !k.air && k.boostT <= 0;
+        if (over > PRO.brake[1] && !k.air || v > m.cap + 4) brake = true;
         if (m.jam > 0) { m.jam -= dt; return { steer: -steer, gas: false, brake: true, drift: false, boost: false }; }       // 장애물에 막혔다: 잠깐 물러나며 차머리를 돌린다
         if (a.mis > 0) { steer *= 0.55; gas = false; brake = false; }                          // 드문 실수: 핸들이 늦고 가속을 놓친다
         return { steer, gas, brake, drift: m.drift, boost: m.boost && !k.prevBoost };
@@ -243,8 +261,8 @@ export class ProField extends AiField {
         const k = a.kart, m = a.mind, c = k.c, mu = this.mu(a), v = max(12, abs(k.s)), L = this.lines, S = this.spot;
         this.choose(a);
         // 1. 앞길: 곡률마다 버틸 수 있는 속도 → 지금 낼 수 있는 속도 (미리 감속)
-        const hold = c.driftGrip * mu * 0.62 * m.skill, lineH = L.L[a.road].head[clamp(a.hint, 0, this.routes[a.road].n - 1)], step = 5.2;
-        let limit = 200, free = 0, open = true, near = 0, sum = 0, peak = 0, done = false, jump = 999, prev = lineH, narrow = 99, lip = null, tight = 0;
+        const hold = c.driftGrip * mu * PRO.hold * m.skill, lineH = L.L[a.road].head[clamp(a.hint, 0, this.routes[a.road].n - 1)], step = 5.2;
+        let limit = 200, free = 0, open = true, near = 0, sum = 0, peak = 0, done = false, jump = 999, prev = lineH, narrow = 99, lip = null, tight = 0, leap = 999;
         const reach = clamp(v * 2.1, 60, 190);
         for (let d = 0; d < reach; d += step) {
             L.ahead(a.road, a.hint, d, a.plan, S);
@@ -258,8 +276,10 @@ export class ProField extends AiField {
         }
         if (lip && !k.air) { const g = this.w.gravity, vy = lip[0] * v * 1.25, t = (vy + sqrt(vy * vy + 2 * g * lip[1])) / g; m.lip = jump; m.land = jump + v * t + 5;
             L.ahead(a.road, a.hint, m.land, a.plan, S); const to = L.L[S.r].head[Math.floor(S.f)]; L.ahead(a.road, a.hint, jump, a.plan, S); m.arc = wrap(to - L.L[S.r].head[Math.floor(S.f)]);
-            const calm = v * min(1, 0.5 / max(0.01, abs(m.arc))); if (calm < v) limit = min(limit, sqrt(max(38, calm) ** 2 + 80 * jump)); } else m.arc = 0;   // 뛰는 곳과 내려앉을 곳
-        m.limit = limit; m.bend = tight;
+            const calm = v * min(1, 0.5 / max(0.01, abs(m.arc))); if (calm < v) leap = sqrt(max(38, calm) ** 2 + 80 * jump); } else m.arc = 0;   // 뛰는 곳과 내려앉을 곳
+        m.cap = 999;
+        if (a.plan) { const P = this.routes[a.plan], d = max(0, this.gapTo(a, P.in, this.n)) * this.ds; if (d < 200) m.cap = sqrt((PRO.enter / max(0.1, this.plans[a.plan].turn)) ** 2 + 90 * mu * d); }      // 지름길 입구를 놓치지 않을 속도
+        m.limit = min(limit, leap + PRO.leap - PRO.brake[0]); m.bend = tight;
         // 2. 드리프트: 타이어만으로 버티기 어렵고, 충분히 길게 도는 커브에서만
         const slip = wrap(k.yaw - k.dir), grip = c.grip * mu, load = v * v * abs(sum) / max(20, v * 1.15) / grip, to = wrap(lineH - k.dir) + near, w = this.yawRate(a, this.reach(a, v), m.off);
         if (k.drifting) {
@@ -272,9 +292,11 @@ export class ProField extends AiField {
         } else m.drift = !k.air && v > 32 && (load > 0.5 && abs(sum) > 0.42 || v * v * peak > grip * 1.1 && abs(sum) > 0.25) && abs(near) > 0.1 && sign(near) === sign(sum) && sign(w) === sign(sum) && abs(w) * v / grip > 0.42 && jump > v * 0.7 && (narrow > 6.5 || load > 0.95) && abs(slip) < 0.5;
         // 굽은 길에서 뛰기 직전: 타이어만으로 방향을 못 맞추면 드리프트로 차머리를 돌려 놓고 뛴다
         if (!k.air && m.lip < v * 0.75 && abs(m.arc) > 0.35) m.drift = m.lip > 3 && abs(w) > (k.drifting ? 0.9 : 1.5) && v > 32 && (!k.drifting || sign(w) === k.driftDir);
+        m.keep = PRO.weave > 0 && !k.air && v > 45 && k.nitro < 2 && jump > v * 0.9 && m.lip > v * 0.9 && narrow > PRO.wide && !a.plan && a.mis <= 0 && !(a.mod && a.mod.top < 0.9);
+        if (m.keep) m.drift = true;
         // 3. 부스터: 앞이 트였을 때, 커브를 빠져나올 때. 두 개가 차면 아끼지 않는다
-        const full = k.nitro > 1, last = this.goal - a.s < 420, room = free > v * (full || last ? 0.75 : 1.15), clear = !this.wall(a, v * 1.2);
-        m.boost = k.nitro > 0 && !a.hold && k.boostT < 0.08 && !k.air && room && clear && (jump > v * 1.1 || jump > 900) && abs(slip) < 0.55 && a.mis <= 0 && !(a.mod && a.mod.top < 0.9);
+        const full = k.nitro > 1, last = this.goal - a.s < 420, room = free > v * (full || last ? PRO.room[1] : PRO.room[0]), clear = !this.wall(a, v * 1.2);
+        m.boost = k.nitro > 0 && !a.hold && k.boostT < 0.08 && !k.air && room && clear && v < m.cap - 8 && (jump > v * 1.1 || jump > 900) && abs(slip) < 0.55 && a.mis <= 0 && !(a.mod && a.mod.top < 0.9);
         // 4. 다른 차·장애물·상자·부스터 발판을 보고 어느 쪽으로 달릴지
         m.want = this.lane(a, v, k0, T);
     }
@@ -325,7 +347,7 @@ export class ProField extends AiField {
         if (abs(m.arc) > 0.2 && m.lip > v * 0.6 && m.lip < v * 2.4) { goal = sign(m.arc) * min(5, half * 0.4); pull = 1.8; }   // 날아가는 동안 길이 굽는다: 바깥쪽에서 안쪽을 겨누며 뛴다
         if (a.seek != null && !a.plan) { goal = a.seek; pull = 2.2; }
         const far = v * 1.25 / this.ds, blocks = [];
-        for (const h of this.posts[a.road]) { const d = this.gapTo(a, h.i, n); if (d >= -1 && d < far && !(h.wedge && a.plan && this.routes[a.plan].fly > 0 && d > 2)) blocks.push(h); }
+        for (const h of this.posts[a.road]) { const d = this.gapTo(a, h.i, n); if (d >= -1 && d < far && !(h.step && a.plan) && !(h.wedge && a.plan && this.routes[a.plan].fly > 0 && d > 2)) blocks.push(h); }
         if (!a.road) for (const h of this.w.hazards) { const d = this.gapTo(a, h.i, n); if (d >= 0 && d < far * 1.5) blocks.push({ lat: this.meet(h, d * this.ds / max(20, v)), size: 4.2 }); }
         if (!foes.length && !blocks.length) return clamp(goal, -half, half) - base;
         let best = goal, low = 1e9;

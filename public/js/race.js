@@ -95,7 +95,7 @@ export class Race {
             this.ai.list.forEach(a => { a.mesh = this.addRival(a.car, CARS[a.car].color, a.name, a.char); });
             this.ai.list.forEach((a, i) => {
                 a.id = 'a' + i;
-                const pet = aiPet(a.name, this.item);
+                const pet = aiPet(a.name, this.item, this.level);
                 a.pet = this.powerOf(a.id, pet, fair ? 1 : AI_STAGE[this.level]);
                 if (a.pet) a.top *= 1 + baseSpeed(a.pet.id, fair ? 1 : AI_STAGE[this.level]);
                 this.pets.add(a.id, pet, h => { const p = a.pose; h.x = p.x; h.y = a.y; h.z = p.z; h.yaw = p.yaw; h.dir = p.dir; h.s = a.v; h.air = a.air; h.vy = a.vy; h.boost = a.boost > 0; h.left = a.boost; h.done = a.done; }, false, true);
