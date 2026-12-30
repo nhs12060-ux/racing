@@ -72,5 +72,5 @@ export const showValue = (v, unit) => (unit === '%' ? Math.round(v * 1000) / 10 
 
 /* AI 가 데리고 다니는 펫. [스피드전, 아이템전] 순서이고 0 이면 펫이 없다 */
 export const AI_PETS = { 도토리: [6, 1], 번개: [2, 2], 토토: [3, 3], 하늘: [7, 7], 마루: [5, 8], 콩이: [4, 4], 제트: [2, 5], 루나: [6, 6], 바람: [7, 1], 초코: [3, 8] };
-export const AI_STAGE = { beginner: 1, mid: 1, expert: 2 };                     // 난이도별 AI 펫의 강화 단계
+export const AI_STAGE = { beginner: 1, mid: 1, expert: 2, pro: 3 };                     // 난이도별 AI 펫의 강화 단계
 export const aiPet = (name, item) => ((AI_PETS[name] || [0, 0])[item ? 1 : 0]) * 10;

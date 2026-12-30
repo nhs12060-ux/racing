@@ -300,7 +300,7 @@ export function buildStructures(ctx) {
         if (best < 0) return;
         mark(best, 16, 16);
         const f = F[best], g = new THREE.Group(), col = (r, top) => { const c = { x: 1e6, z: 1e6, r, y0: f.y - 1, h: f.y + top, kind: 'move' }; colliders.push(c); return c; };
-        const H = { i: best, lat: 0, size: 3 }; hazards.push(H);
+        const H = { i: best, lat: 0, size: 3, kind }; hazards.push(H);
         const local = (c, x, z) => { const y = g.rotation.y, s = Math.sin(y), k = Math.cos(y); c.x = g.position.x + x * k + z * s; c.z = g.position.z - x * s + z * k; };
         place(g, f, 0, 0);
         if (kind === 'slider') {                                       // 좌우로 오가는 방호벽

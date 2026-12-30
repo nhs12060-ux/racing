@@ -4,9 +4,11 @@ import { CHAR_IDS } from './characters.js';
 import { touch, wrap } from './physics.js';
 
 export const LEVELS = {
-    beginner: { label: '초보', mul: 0.89, corner: 0.43, minF: 0.66, cut: 0.35, pad: 0.35, boost: [16, 24], mistake: [5, 9], mistakeF: 0.55, catchUp: 1, slow: 0.9, wobble: 5.5, reaction: [0.3, 0.8], coin: 0.6 },
-    mid: { label: '중수', mul: 0.97, corner: 0.3, minF: 0.75, cut: 0.7, pad: 0.75, boost: [8, 13], mistake: [14, 24], mistakeF: 0.78, catchUp: 1.03, slow: 0.97, wobble: 3.5, reaction: [0.1, 0.35], coin: 1 },
-    expert: { label: '고수', mul: 1.05, corner: 0.2, minF: 0.84, cut: 0.9, pad: 1, boost: [6, 9], mistake: null, mistakeF: 1, catchUp: 1.07, slow: 1, wobble: 2, reaction: [0, 0.12], coin: 1.5 }
+    beginner: { label: '초보', en: 'EASY', mul: 0.89, corner: 0.43, minF: 0.66, cut: 0.35, pad: 0.35, boost: [16, 24], mistake: [5, 9], mistakeF: 0.55, catchUp: 1, slow: 0.9, wobble: 5.5, reaction: [0.3, 0.8], coin: 0.6 },
+    mid: { label: '중수', en: 'NORMAL', mul: 0.97, corner: 0.3, minF: 0.75, cut: 0.7, pad: 0.75, boost: [8, 13], mistake: [14, 24], mistakeF: 0.78, catchUp: 1.03, slow: 0.97, wobble: 3.5, reaction: [0.1, 0.35], coin: 1 },
+    expert: { label: '고수', en: 'HARD', mul: 1.05, corner: 0.2, minF: 0.84, cut: 0.9, pad: 1, boost: [6, 9], mistake: null, mistakeF: 1, catchUp: 1.07, slow: 1, wobble: 2, reaction: [0, 0.12], coin: 1.5 },
+    /* 프로는 이 표의 수치로 달리지 않는다. 판단과 주행은 pro-ai.js 가 따로 맡는다 */
+    pro: { label: '프로', en: 'PRO', pro: true, mul: 1, corner: 0.2, minF: 0.84, cut: 1, pad: 1, boost: null, mistake: null, mistakeF: 1, catchUp: 1, slow: 1, wobble: 0, reaction: [0, 0.08], coin: 2 }
 };
 const NAMES = ['도토리', '번개', '토토', '하늘', '마루', '콩이', '제트', '루나', '바람', '초코'];
 const PLAIN = { corner: 1, acc: 1 };

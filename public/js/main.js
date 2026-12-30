@@ -126,13 +126,14 @@ const render = () => VIEWS[panel] && VIEWS[panel]();
 const thumbs = () => body.querySelectorAll('canvas[data-map]').forEach(c => mapThumb(c, c.dataset.map));
 const best = id => backend.profile[ui.item ? 'itemRecords' : 'records'][id];
 const rules = (on, act) => `<div class="rule">${[[0, 'fa-gauge-high', '스피드전', '드리프트와 부스터로 겨루는 정통 레이스'], [1, 'fa-gift', '클래식 아이템전', `${RACERS}명이 아이템으로 공격·방어·역전`]].map(([v, i, n, d]) => `<button data-act="${act}:${v}" class="${!!v === !!on ? 'on' : ''}"><i class="fa-solid ${i}"></i><span>${n}<small>${d}</small></span></button>`).join('')}</div>`;
+const PRO_NOTE = '<p class="pro-note"><b>최고 난이도</b> 나와 똑같은 카트 물리로 달립니다. 트랙을 분석해 최적의 라인과 지름길을 고르고, 드리프트로 모은 부스터를 가장 이득인 곳에서 쓰며, 아이템도 상황을 보고 아껴 씁니다.</p>';
 const mapCard = (id, on) => `<button class="mapc ${on ? 'on' : ''}" data-act="map:${id}"><canvas width="320" height="180" data-map="${id}"></canvas><div><b>${MAPS[id].name}</b><p>${MAPS[id].desc}</p>${trackShape(id).forks.length ? `<u><i></i>지름길 ${trackShape(id).forks.length}곳</u>` : ''}<small>${lapText(id)}</small><span><i class="stars">${'★'.repeat(MAPS[id].level)}${'☆'.repeat(5 - MAPS[id].level)}</i><em>${fmt(best(id))}</em></span></div></button>`;
 
 const VIEWS = {
     play() {
         if (ui.item && ui.mode === 'solo') ui.mode = 'ai:beginner';          // 아이템전은 상대가 있어야 한다
-        const modes = [...(ui.item ? [] : [['solo', '타임어택', '혼자 최고 기록 도전']]), ...Object.entries(LEVELS).map(([k, l]) => ['ai:' + k, 'AI 대전 · ' + l.label, `AI ${ui.item ? RACERS - 1 : 5}명 · 코인 ×${l.coin}`])];
-        body.innerHTML = `${rules(ui.item, 'rule')}<div class="seg">${modes.map(([k, n, d]) => `<button data-act="mode:${k}" class="${ui.mode === k ? 'on' : ''}">${n}<small>${d}</small></button>`).join('')}<button data-act="go:room">멀티 레이스<small>친구와 최대 8명</small></button></div>
+        const modes = [...(ui.item ? [] : [['solo', '타임어택', '혼자 최고 기록 도전']]), ...Object.entries(LEVELS).map(([k, l]) => ['ai:' + k, `AI 대전 · ${l.label}`, `<em>${l.en}</em> AI ${ui.item ? RACERS - 1 : 5}명 · 코인 ×${l.coin}`])];
+        body.innerHTML = `${rules(ui.item, 'rule')}<div class="seg">${modes.map(([k, n, d]) => `<button data-act="mode:${k}" class="${ui.mode === k ? 'on' : ''}${k === 'ai:pro' ? ' pro' : ''}">${n}<small>${d}</small></button>`).join('')}<button data-act="go:room">멀티 레이스<small>친구와 최대 8명</small></button></div>${ui.mode === 'ai:pro' ? PRO_NOTE : ''}
             <h3>트랙 고르기</h3><div class="maps">${MAP_IDS.map(id => mapCard(id, id === ui.map)).join('')}</div>
             <div class="foot go"><span><small>${ui.item ? '아이템전' : '스피드전'} · 고른 트랙</small><b>${MAPS[ui.map].name}</b></span><button class="act main" data-act="race"><i class="fa-solid fa-flag-checkered"></i> 게임 시작</button></div>`;
         thumbs();
@@ -225,7 +226,7 @@ const VIEWS = {
         }
         room.link = link;
         const ai = LEVELS[m.level] ? m.level : 'mid';
-        $('rm-info').innerHTML = host ? `${rules(m.item, 'roomrule')}${m.item ? `<label class="field">빈자리를 채울 AI<select data-change="roomlevel">${Object.entries(LEVELS).map(([k, l]) => `<option value="${k}" ${k === ai ? 'selected' : ''}>${l.label}</option>`).join('')}</select></label>` : ''}<label class="field">트랙<select data-change="roommap">${MAP_IDS.map(i => `<option value="${i}" ${i === m.map ? 'selected' : ''}>${MAPS[i].name}</option>`).join('')}</select></label>` : `<p style="margin-bottom:1rem"><b>${m.item ? `클래식 아이템전 (빈자리는 AI ${LEVELS[ai].label})` : '스피드전'}</b><br>트랙 <b>${MAPS[m.map] ? MAPS[m.map].name : ''}</b></p>`;
+        $('rm-info').innerHTML = host ? `${rules(m.item, 'roomrule')}${m.item ? `<label class="field">빈자리를 채울 AI<select data-change="roomlevel">${Object.entries(LEVELS).map(([k, l]) => `<option value="${k}" ${k === ai ? 'selected' : ''}>${l.label} (${l.en})</option>`).join('')}</select></label>` : ''}<label class="field">트랙<select data-change="roommap">${MAP_IDS.map(i => `<option value="${i}" ${i === m.map ? 'selected' : ''}>${MAPS[i].name}</option>`).join('')}</select></label>` : `<p style="margin-bottom:1rem"><b>${m.item ? `클래식 아이템전 (빈자리는 AI ${LEVELS[ai].label})` : '스피드전'}</b><br>트랙 <b>${MAPS[m.map] ? MAPS[m.map].name : ''}</b></p>`;
         $('rm-cnt').textContent = `참가자 ${room.order.length}/${backend.ROOM_MAX}`;
         $('rm-list').innerHTML = room.order.map(id => `<li class="${id === backend.uid ? 'me' : ''}"><i>${id === m.host ? '👑' : '🏎️'}</i><span>${esc(room.players[id].name)}</span><small>${(CARS[room.players[id].car] || CARS[1]).name}</small></li>`).join('');
         $('rm-go').classList.toggle('hide', !host);

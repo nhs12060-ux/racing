@@ -1,6 +1,7 @@
 // 클래식 아이템전: 레이스(race.js)에 엔진·AI·화면·소리·온라인을 이어 붙인다. 스피드전에서는 만들어지지 않는다
 import { ItemEngine } from './item-engine.js';
 import { ItemPilot } from './item-ai.js';
+import { ProPilot } from './pro-items.js';
 import { ItemView } from './item-fx.js';
 import { ItemHud } from './item-hud.js';
 import { ItemNet } from './item-net.js';
@@ -18,7 +19,7 @@ export class ItemMode {
         this.mine = E.add(this.me, race.me.name, 'me', race.power);
         race.ai.list.forEach((a, i) => { a.id = 'a' + i; E.add(a.id, a.name, 'ai', a.pet); });
         this.ai = new Map(race.ai.list.map(a => [a.id, a]));
-        this.pilot = new ItemPilot(E, race.ai, race.level);
+        this.pilot = new (race.ai.pro ? ProPilot : ItemPilot)(E, race.ai, race.level);
         this.view = new ItemView(race.scene, E, race.uniforms, id => this.car(id));
         this.hud = new ItemHud(itemIcons(race.renderer), s => this.use(s));
         this.net = race.mode === 'multi' ? new ItemNet(this) : null;
@@ -62,9 +63,10 @@ export class ItemMode {
         this.ai.forEach(a => {
             const n = a.net;
             if (!n) return;
-            const e = n.s + n.v * Math.min(0.6, Math.max(0, R.elapsed - n.T)) - a.s, u = Math.min(1, dt * 6);
+            const rt = f.routes[n.road], per = n.road ? rt.adv / rt.total : 1, late = n.v * Math.min(0.6, Math.max(0, R.elapsed - n.T)), e = n.s + late * per - a.s, u = Math.min(1, dt * 6);      // per: 지름길에서는 달린 거리보다 진행도가 빨리 는다
             if (n.road !== a.road || Math.abs(e) > 30) { const near = Math.abs(e) < 30; a.s = n.s; a.u = n.u; a.lat = n.lat; if (near) f.hop(a, n.road); else a.road = n.road; if (n.road) a.u = n.u; f.place(a, 0); a.y = a.pose.gy; }
-            else { const go = a.v * dt + e * u; a.s += go; if (a.road) a.u = Math.max(0, Math.min(f.routes[a.road].total - 0.01, a.u + go)); }
+            else if (a.road) { a.u = Math.max(0, Math.min(rt.total - 0.01, a.u + a.v * dt + (n.u + late - a.u) * u)); a.s = n.s + (a.u - n.u) * per; }
+            else a.s += a.v * dt + e * u;
             a.v += (n.v - a.v) * u; a.lat += (n.lat - a.lat) * u; a.slip += (n.slip - a.slip) * u;
             a.boost = n.f & 1 ? 0.1 : 0; a.drift = !!(n.f & 2); a.mis = n.f & 4 ? 0.1 : 0;
             if (n.time && !a.done) { a.done = true; a.time = n.time; }

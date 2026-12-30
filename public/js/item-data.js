@@ -61,7 +61,8 @@ export const BOX = {
 export const AI_SKILL = {
     beginner: { think: [0.9, 1.6], wait: [2.5, 5], skill: 0.45, seek: 0.55, dodge: 0.25, guard: 0.3 },
     mid: { think: [0.45, 0.9], wait: [1.2, 3], skill: 0.75, seek: 0.8, dodge: 0.55, guard: 0.65 },
-    expert: { think: [0.2, 0.4], wait: [0.5, 1.5], skill: 0.95, seek: 0.95, dodge: 0.85, guard: 0.92 }
+    expert: { think: [0.2, 0.4], wait: [0.5, 1.5], skill: 0.95, seek: 0.95, dodge: 0.85, guard: 0.92 },
+    pro: { think: [0.12, 0.2], wait: [0.35, 0.8], skill: 1, seek: 1, dodge: 0.97, guard: 0.97 }      // 무엇을 언제 쓸지는 pro-items.js
 };
 
 /* 완주 보상 (1위 → 8위) */

@@ -4,7 +4,8 @@ import { createWorld, disposeTree, ParticleSystem, makeNameLabel } from './world
 import { MAPS, trackShape } from './maps.js';
 import { CARS, buildCar, carStats, paintColor } from './cars.js';
 import { createKart, stepKart, slipOf, wrap, collide, separate, startBoost, respawn, KMH } from './physics.js';
-import { AiField } from './ai.js';
+import { AiField, LEVELS } from './ai.js';
+import { ProField } from './pro-ai.js';
 import { readInput, clearInput, isMobile } from './input.js';
 import { SFX } from './audio.js';
 import { ItemMode } from './item-race.js';
@@ -83,11 +84,12 @@ export class Race {
         this.pets.add(this.me.id, this.me.pet, h => { const k = this.kart; h.x = k.x; h.y = k.y; h.z = k.z; h.yaw = k.yaw; h.dir = k.dir; h.s = k.s; h.air = !!k.air; h.vy = k.vy || 0; h.boost = k.boostT > 0; h.left = k.boostT; h.done = this.state === 'finished'; }, true);
 
         this.ai = null;
+        const Field = LEVELS[this.level] && LEVELS[this.level].pro ? ProField : AiField;         // 프로는 주행을 따로 계산한다
         if (this.mode === 'ai') {
-            this.ai = this.item ? new AiField(this.world, this.level, RACERS - 1, [0, 1, 2, 3, 5, 6, 7]) : new AiField(this.world, this.level, 5, [0, 1, 2, 3, 5]);
+            this.ai = this.item ? new Field(this.world, this.level, RACERS - 1, [0, 1, 2, 3, 5, 6, 7]) : new Field(this.world, this.level, 5, [0, 1, 2, 3, 5]);
         } else if (this.item) {                                        // 온라인 아이템전: 사람 뒤의 빈자리를 AI 가 채운다
             const cast = this.bots || [];
-            this.ai = new AiField(this.world, this.level, cast.length, cast.map((_, i) => RACERS - cast.length + i), cast);
+            this.ai = new Field(this.world, this.level, cast.length, cast.map((_, i) => RACERS - cast.length + i), cast);
         }
         if (this.ai) {
             this.ai.list.forEach(a => { a.mesh = this.addRival(a.car, CARS[a.car].color, a.name, a.char); });
