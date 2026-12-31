@@ -76,6 +76,7 @@ npx firebase-tools deploy --only hosting,database --project 내프로젝트ID
 | `js/pet-stage.js` | 펫 선택 화면의 큰 모델과 목록 그림 |
 | `js/lobby.js` · `js/main.js` | 메인 화면 3D 배경 · 메뉴와 보상 |
 | `js/backend.js` | Firebase / 오프라인 저장, 멀티 방 |
+| `js/profile-merge.js` | 여러 창·기기에서 저장할 때 프로필 합치기 (더 빠른 기록, 산 물건, 번 코인을 지킨다) |
 | `database.rules.json` | 데이터베이스 보안 규칙 |
 
 ## 알아 둘 점

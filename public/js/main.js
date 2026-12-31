@@ -68,6 +68,7 @@ function drawAvatar() {
 const coins = () => (backend.admin ? '∞' : won(backend.profile.coins));
 function refresh() {
     const p = backend.profile;
+    if (backend.restored) { toast(`랭킹에서 내 기록 ${backend.restored}개를 되살렸습니다`); backend.restored = 0; }
     $('my-name').firstElementChild.textContent = p.name;
     $('c-trophy').textContent = won(p.trophies);
     $('c-coin').textContent = $('p-coin').textContent = coins();
@@ -528,8 +529,8 @@ async function finished(r, time) {
     coin += extra; p.coins += coin; p.trophies += trophy;
     const grew = petId ? gain(p, petId, { place, total, record }) : null;
     // 아이템전 기록은 따로 간직하고, 스피드전 온라인 랭킹에는 올리지 않는다
-    const saving = (r.item ? backend.save(true) : backend.submitRecord(map, time, p.car)).then(() => (backend.mode === 'firebase' ? '온라인에 저장됨' : '이 기기에 저장됨'), e => e.userMessage || '저장하지 못했습니다');
-    backend.save();
+    const saving = (r.item ? backend.save(true) : backend.submitRecord(map, time, p.car)).then(ok => (!ok ? '저장하지 못했습니다. 자동으로 다시 시도할게요' : backend.mode === 'firebase' ? '온라인에 저장됨' : '이 기기에 저장됨'), e => e.userMessage || '저장하지 못했습니다');
+    const slow = setTimeout(() => { if (race === r && $('r-save')) $('r-save').textContent = '인터넷 연결을 기다리는 중… 연결되면 저장됩니다'; }, 8000);
     $('r-body').innerHTML = `<p class="res-place">${MAPS[map].name}${r.item ? ' · 클래식 아이템전' : ''}</p><p class="res-title">${r.mode === 'solo' ? (record ? '신기록!' : '완주!') : place === 1 ? '우승!' : place + '위 완주'}</p>
         <p class="res-time">${fmt(time)}</p><p class="res-place">${record ? '내 최고 기록을 갈아치웠습니다' : '내 최고 기록 ' + fmt(prev)}${r.laps > 1 ? ' · 베스트 랩 ' + fmt(r.bestLap) : ''}</p>
         <div class="res-coin"><span class="chip"><i class="fa-solid fa-coins"></i>+${coin}${extra ? `<small>${PETS[petId].name} +${extra}</small>` : ''}</span>${trophy ? `<span class="chip"><i class="fa-solid fa-trophy"></i>+${trophy}</span>` : ''}</div>
@@ -544,6 +545,7 @@ async function finished(r, time) {
     resultT = setInterval(list, 500);
     setTimeout(() => { if (race === r) { freeCursor(); $('result').classList.remove('hide'); if (grew) requestAnimationFrame(() => requestAnimationFrame(() => { const b = $('r-body').querySelector('.pr-xp i'); if (b) b.style.width = b.dataset.to + '%'; })); if (grew && grew.up) SFX.charge(); } }, 1300);
     const msg = await saving;
+    clearTimeout(slow);
     if (race === r && $('r-save')) $('r-save').textContent = msg;
 }
 
@@ -671,7 +673,9 @@ async function boot() {
     const code = new URLSearchParams(location.search).get('room');
     if (code) { history.replaceState(null, '', location.pathname); attempt(async () => enterRoom(await backend.joinRoom(code))); }
 }
-addEventListener('pagehide', () => { if (backend.mode === 'firebase' && backend.profile) backend.save(true); });
+addEventListener('pagehide', () => backend.leave());
+addEventListener('pageshow', e => { if (e.persisted) location.reload(); });          // 되살아난 옛 창은 새로 받는다
+document.addEventListener('visibilitychange', () => { if (document.hidden && backend.dirty) backend.save(true); });
 boot().catch(e => {
     console.error(e);
     $('loading').innerHTML = `<p>${/WebGL/i.test(e.message) ? '이 기기나 브라우저에서 3D 그래픽(WebGL)을 쓸 수 없습니다.' : '게임을 시작하지 못했습니다. 새로고침해 주세요.'}<br><small>${esc(e.message)}</small></p>`;

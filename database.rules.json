@@ -6,7 +6,7 @@
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
         ".write": "auth != null && auth.uid === $uid",
-        ".validate": "newData.hasChildren(['name', 'coins', 'trophies'])",
+        ".validate": "newData.hasChildren(['name', 'coins', 'trophies']) && (!data.child('rev').exists() || newData.child('rev').val() === data.child('rev').val() + 1)",
         "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 12" },
         "coins": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000000 && newData.val() <= (data.exists() ? data.val() + 700 : 1000)" },
         "trophies": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= (data.exists() ? data.val() + 60 : 0)" }
