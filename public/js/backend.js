@@ -15,7 +15,10 @@ const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const hex = s => Array.from(new TextEncoder().encode(s.trim().toLowerCase()), b => b.toString(16).padStart(2, '0')).join('');
 const emailOf = name => 'p' + hex(name) + '@players.kartmini.app';
 /* 관리자: 구글로 로그인한 이메일의 SHA-256 과 비교한다. 공개 저장소에 주소가 드러나지 않게 해시만 둔다 */
-const ADMINS = ['bb36b5f607748ea76d358c1f291bddc2413131de2a5d705ccef6b68d31191f6f'];
+const ADMINS = [
+    'bb36b5f607748ea76d358c1f291bddc2413131de2a5d705ccef6b68d31191f6f',
+    '234a8f9ab0e3d1b8afb70e213cab847a304175cfe3209dbf3269c2d8cdfaeb38'
+];
 const sha256 = async s => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))), b => b.toString(16).padStart(2, '0')).join('');
 async function isAdmin(user) {
     const g = (user.providerData || []).find(p => p.providerId === 'google.com');      // 구글이 확인해 준 이메일만 인정
